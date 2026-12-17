@@ -1,0 +1,29 @@
+# Dependencies & Build Outputs
+node_modules/
+fe/node_modules/
+fe/dist/
+fe/dist-ssr/
+be/target/
+be/build/
+
+# Environment Files
+.env
+.env.*
+!.env.example
+fe/.env
+fe/.env.*
+!fe/.env.example
+
+# Logs & OS
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# IDEs
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/*
+!.vscode/extensions.json
