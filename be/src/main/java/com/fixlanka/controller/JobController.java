@@ -2,6 +2,9 @@ package com.fixlanka.controller;
 
 import com.fixlanka.dto.CompleteJobRequest;
 import com.fixlanka.dto.CreateJobRequest;
+import com.fixlanka.dto.JobChatSummaryDto;
+import com.fixlanka.dto.JobMessageDto;
+import com.fixlanka.dto.SendMessageRequest;
 import com.fixlanka.dto.ServiceJobDto;
 import com.fixlanka.service.JobService;
 import jakarta.validation.Valid;
@@ -65,5 +68,26 @@ public class JobController {
             Authentication authentication,
             @RequestBody(required = false) CompleteJobRequest request) {
         return ResponseEntity.ok(jobService.completeJob(id, authentication.getName(), request));
+    }
+
+    @GetMapping("/messages/summary")
+    public ResponseEntity<List<JobChatSummaryDto>> getChatSummaries(Authentication authentication) {
+        return ResponseEntity.ok(jobService.getChatSummaries(authentication.getName()));
+    }
+
+    @GetMapping("/{id}/messages")
+    public ResponseEntity<List<JobMessageDto>> getMessages(
+            @PathVariable Long id,
+            Authentication authentication) {
+        return ResponseEntity.ok(jobService.getJobMessages(id, authentication.getName()));
+    }
+
+    @PostMapping("/{id}/messages")
+    public ResponseEntity<JobMessageDto> sendMessage(
+            @PathVariable Long id,
+            Authentication authentication,
+            @Valid @RequestBody SendMessageRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(jobService.sendJobMessage(id, authentication.getName(), request));
     }
 }

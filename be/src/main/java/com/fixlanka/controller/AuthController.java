@@ -52,4 +52,12 @@ public class AuthController {
         authService.changePassword(authentication.getName(), request);
         return ResponseEntity.ok(java.util.Map.of("message", "Password updated successfully."));
     }
+
+    @PostMapping("/offline")
+    public ResponseEntity<java.util.Map<String, String>> markOffline(Authentication authentication) {
+        if (authentication != null) {
+            authService.markOffline(authentication.getName());
+        }
+        return ResponseEntity.ok(java.util.Map.of("status", "offline"));
+    }
 }

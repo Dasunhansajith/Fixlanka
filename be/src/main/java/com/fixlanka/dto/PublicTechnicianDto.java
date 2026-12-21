@@ -14,6 +14,7 @@ public record PublicTechnicianDto(
     Integer experienceYears,
     Double rating,
     long completedJobs,
+    long ongoingJobs,
     String description,
     String skills,
     List<String> serviceCategories,
@@ -34,6 +35,7 @@ public record PublicTechnicianDto(
     public static PublicTechnicianDto from(
             TechnicianApplication app,
             long completedJobs,
+            long ongoingJobs,
             List<TechnicianWorkItemDto> completedWorks) {
         User u = app.getUser();
         String photo = app.getTechnicianPhoto() != null && !app.getTechnicianPhoto().isBlank()
@@ -52,6 +54,7 @@ public record PublicTechnicianDto(
             app.getExperienceYears(),
             rating,
             completedJobs,
+            ongoingJobs,
             app.getDescription(),
             app.getSkills(),
             app.getServiceCategories(),

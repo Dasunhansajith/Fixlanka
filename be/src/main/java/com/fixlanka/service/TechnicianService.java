@@ -157,9 +157,10 @@ public class TechnicianService {
                 .map(app -> {
                     User u = app.getUser();
                     if (u == null) {
-                        return PublicTechnicianDto.from(app, 0L, List.of());
+                        return PublicTechnicianDto.from(app, 0L, 0L, List.of());
                     }
                     long completedCount = serviceJobRepository.countByTechnicianAndStatus(u, ServiceJobStatus.COMPLETED);
+                    long ongoingCount = serviceJobRepository.countByTechnicianAndStatus(u, ServiceJobStatus.ACCEPTED);
                     List<TechnicianWorkItemDto> works = new ArrayList<>();
                     var portfolioItems = workItemRepository.findAllByUserOrderByCreatedAtDesc(u);
                     for (TechnicianWorkItem item : portfolioItems) {
@@ -179,7 +180,7 @@ public class TechnicianService {
                                     job.getDescription(),
                                     job.getCompletedAt() != null ? job.getCompletedAt() : job.getCreatedAt()
                             )));
-                    return PublicTechnicianDto.from(app, completedCount + portfolioCount, works);
+                    return PublicTechnicianDto.from(app, completedCount + portfolioCount, ongoingCount, works);
                 })
                 .toList();
     }

@@ -7,9 +7,11 @@ import java.time.Instant;
 
 public record ServiceJobDto(
     Long id,
+    Long customerId,
     String customerName,
     String customerEmail,
     String customerPhone,
+    Long technicianId,
     String technicianName,
     String technicianPhone,
     Long targetTechnicianId,
@@ -46,9 +48,11 @@ public record ServiceJobDto(
                 : job.getCustomerPhone();
         return new ServiceJobDto(
             job.getId(),
+            job.getCustomer() != null ? job.getCustomer().getId() : null,
             job.getCustomerName(),
             job.getCustomer() != null ? job.getCustomer().getEmail() : null,
             resolvedCustomerPhone,
+            job.getTechnician() != null ? job.getTechnician().getId() : null,
             job.getTechnicianName(),
             resolvedTechPhone,
             job.getTargetTechnician() != null ? job.getTargetTechnician().getId() : null,

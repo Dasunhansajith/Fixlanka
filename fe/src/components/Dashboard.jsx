@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import logoNavy from '../assets/fixlanka-logo-navy.png'
 import techniciansImg from '../assets/technicians.png'
 import verifiedBadgeImg from '../assets/verified-badge.png'
@@ -7,12 +7,20 @@ import { SERVICES } from '../constants/services'
 import AccountSection from './AccountSection'
 import BecomeTechnician from './BecomeTechnician'
 import CustomerTechnicianFinder from './CustomerTechnicianFinder'
+import FaqSection from './FaqSection'
+import HomeAboutSection from './HomeAboutSection'
+import HomePromoBanners from './HomePromoBanners'
+import MessagesPage from './MessagesPage'
+import NotificationsPanel from './NotificationsPanel'
 import {
   TechnicianShowcaseSection,
   TechnicianWorkHistoryCard,
 } from './TechnicianPortfolioMap'
 import VerifiedBadge from './VerifiedBadge'
 import { getAuthToken } from '../utils/authStorage'
+import { captureVideoFrameDataUrl, compressWorkPhoto } from '../utils/imageUtils'
+import { buildRoleNotifications } from '../utils/notifications'
+import { buildPhoneLinks } from '../utils/phoneUtils'
 import {
   fetchOneShotLiveLocation,
   reverseLookupEnglish,
@@ -22,46 +30,76 @@ import './Dashboard.css'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8082'
 
-function buildPhoneLinks(rawPhone) {
-  if (!rawPhone) return null
-  const trimmed = String(rawPhone).trim()
-  const digits = trimmed.replace(/\D/g, '')
-  if (!digits) return null
-  let intlDigits = digits
-  if (digits.startsWith('0')) {
-    intlDigits = `94${digits.slice(1)}`
-  } else if (digits.length === 9) {
-    intlDigits = `94${digits}`
-  }
-  return {
-    display: trimmed.startsWith('+') ? trimmed : `+${intlDigits}`,
-    telHref: `tel:+${intlDigits}`,
-    waHref: `https://wa.me/${intlDigits}`,
-  }
-}
-
-function ContactActionButtons({ phone }) {
+function ContactActionButtons({ phone, onOpenChat, unreadCount = 0 }) {
   const links = buildPhoneLinks(phone)
-  if (!links) return null
+  if (!links && !onOpenChat) return null
   return (
     <div className="contact-actions-row">
-      <a href={links.telHref} className="contact-action-btn call">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-        </svg>
-        <span>Call {links.display}</span>
-      </a>
-      <a
-        href={links.waHref}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="contact-action-btn whatsapp"
-      >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38c1.45.79 3.08 1.21 4.79 1.21 5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2zm5.79 14.07c-.24.68-1.41 1.3-1.95 1.38-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.17-4.94-4.36-.14-.19-1.18-1.57-1.18-3 0-1.43.75-2.13 1.02-2.42.27-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2.01.89 2.16.07.15.12.32.02.51-.1.19-.15.31-.29.48-.15.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.29.75 1.24 1.61 2.01 1.11.99 2.04 1.3 2.33 1.44.29.15.46.12.63-.07.17-.19.73-.85.92-1.14.19-.29.39-.24.65-.14.27.1 1.69.8 1.98.94.29.15.48.22.55.34.07.12.07.7-.17 1.38z" />
-        </svg>
-        <span>WhatsApp</span>
-      </a>
+      {links && (
+        <>
+          <a href={links.telHref} className="contact-action-btn call">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+            </svg>
+            <span>Call {links.display}</span>
+          </a>
+          <a
+            href={links.waHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="contact-action-btn whatsapp"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38c1.45.79 3.08 1.21 4.79 1.21 5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2zm5.79 14.07c-.24.68-1.41 1.3-1.95 1.38-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.17-4.94-4.36-.14-.19-1.18-1.57-1.18-3 0-1.43.75-2.13 1.02-2.42.27-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2.01.89 2.16.07.15.12.32.02.51-.1.19-.15.31-.29.48-.15.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.29.75 1.24 1.61 2.01 1.11.99 2.04 1.3 2.33 1.44.29.15.46.12.63-.07.17-.19.73-.85.92-1.14.19-.29.39-.24.65-.14.27.1 1.69.8 1.98.94.29.15.48.22.55.34.07.12.07.7-.17 1.38z" />
+            </svg>
+            <span>WhatsApp</span>
+          </a>
+        </>
+      )}
+      {onOpenChat && (
+        <button type="button" className="contact-action-btn chat" onClick={onOpenChat}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          </svg>
+          <span>Message</span>
+          {unreadCount > 0 && <span className="contact-msg-badge">{unreadCount}</span>}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function JobWorkflowStepper({ status }) {
+  if (status === 'DECLINED') {
+    return (
+      <div className="job-workflow-bar declined" aria-label="Job workflow declined">
+        <span className="wf-step done">
+          <span className="wf-dot">✓</span> Requested
+        </span>
+        <span className="wf-line" />
+        <span className="wf-step declined">
+          <span className="wf-dot">&times;</span> Declined
+        </span>
+      </div>
+    )
+  }
+
+  const isOngoing = status === 'ACCEPTED'
+  const isDone = status === 'COMPLETED'
+
+  return (
+    <div className="job-workflow-bar" aria-label={`Workflow status: ${status}`}>
+      <span className="wf-step done">
+        <span className="wf-dot">✓</span> Requested
+      </span>
+      <span className={`wf-line ${isOngoing || isDone ? 'filled' : ''}`} />
+      <span className={`wf-step ${isDone ? 'done' : isOngoing ? 'active' : 'pending'}`}>
+        <span className="wf-dot">{isDone ? '✓' : '2'}</span> Ongoing Work
+      </span>
+      <span className={`wf-line ${isDone ? 'filled' : ''}`} />
+      <span className={`wf-step ${isDone ? 'done' : 'pending'}`}>
+        <span className="wf-dot">{isDone ? '✓' : '3'}</span> Done
+      </span>
     </div>
   )
 }
@@ -85,7 +123,7 @@ function playRingChime() {
     }
     playTone(880, 0, 0.22)
     playTone(1174.66, 0.24, 0.3)
-    setTimeout(() => ctx.close().catch(() => {}), 800)
+    setTimeout(() => ctx.close().catch(() => { }), 800)
   } catch {
     // Browser autoplay guard may block sound prior to user gesture
   }
@@ -94,25 +132,10 @@ function playRingChime() {
 const NAV_ITEMS = [
   { id: 'HOME', label: 'HOME' },
   { id: 'ACTIVITY', label: 'ACTIVITY' },
+  { id: 'MESSAGES', label: 'MESSAGES' },
   { id: 'NOTIFICATIONS', label: 'NOTIFICATIONS' },
   { id: 'ACCOUNT', label: 'ACCOUNT' },
-  { id: 'HOTLINE', label: 'HOTLINE' },
   { id: 'FAQ', label: 'FAQ' },
-]
-
-const FAQS = [
-  {
-    q: 'How do I book a technician on FixLanka?',
-    a: 'Select a service category from Home or search for the repair you need to request a verified professional.',
-  },
-  {
-    q: 'Are FixLanka technicians verified?',
-    a: 'Yes, every plumber, electrician, and mechanic is identity-checked and skill-verified before onboarding.',
-  },
-  {
-    q: 'How can I reach urgent support?',
-    a: 'Use the Hotline tab in the sidebar anytime for 24/7 assistance across Sri Lanka.',
-  },
 ]
 
 function NavIcon({ id }) {
@@ -161,6 +184,21 @@ function NavIcon({ id }) {
           />
         </svg>
       )
+    case 'MESSAGES':
+      return (
+        <svg viewBox="0 0 24 24" fill="none">
+          <path
+            d="M4.5 6.5A2.5 2.5 0 0 1 7 4h10a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 17 16H9.2L5 19.6V6.5Z"
+            fill="currentColor"
+            fillOpacity="0.2"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path d="M8.5 9.2h7M8.5 12.2h4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      )
     case 'NOTIFICATIONS':
       return (
         <svg viewBox="0 0 24 24" fill="none">
@@ -202,26 +240,6 @@ function NavIcon({ id }) {
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
-          />
-        </svg>
-      )
-    case 'HOTLINE':
-      return (
-        <svg viewBox="0 0 24 24" fill="none">
-          <path
-            d="M6.4 3.5h2.7c.8 0 1.4.5 1.6 1.3l.6 2.6c.1.6-.1 1.3-.5 1.7l-1.3 1.3a13.2 13.2 0 0 0 4.6 4.6l1.3-1.3c.4-.4 1.1-.6 1.7-.5l2.6.6c.8.2 1.3.8 1.3 1.6v2.7a2 2 0 0 1-2.2 2A16.8 16.8 0 0 1 4.4 5.7a2 2 0 0 1 2-2.2Z"
-            fill="currentColor"
-            fillOpacity="0.22"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M14.8 5.2a4.8 4.8 0 0 1 4 4M14.8 8.4a2 2 0 0 1 1.6 1.6"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
           />
         </svg>
       )
@@ -306,7 +324,6 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
   const [activeTab, setActiveTab] = useState('HOME')
   const [searchQuery, setSearchQuery] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
-  const [openFaq, setOpenFaq] = useState(0)
   const [selectedService, setSelectedService] = useState(null)
   const [now, setNow] = useState(() => new Date())
   const [myApplication, setMyApplication] = useState(null)
@@ -323,8 +340,171 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
     typeof navigator !== 'undefined' && navigator.geolocation ? 'locating' : 'unsupported'
   )
   const [ringMuted, setRingMuted] = useState(false)
+  const [jobActionError, setJobActionError] = useState('')
+  const [completingJob, setCompletingJob] = useState(null)
+  const [completionPhoto, setCompletionPhoto] = useState('')
+  const [completionError, setCompletionError] = useState('')
+  const [completingBusy, setCompletingBusy] = useState(false)
+  const [cameraOpen, setCameraOpen] = useState(false)
+  const [selectedChatJobId, setSelectedChatJobId] = useState(null)
+  const [chatSummariesByJobId, setChatSummariesByJobId] = useState({})
+  const cameraVideoRef = useRef(null)
+  const cameraStreamRef = useRef(null)
+  const [loginTimeIso] = useState(() => {
+    try {
+      const key = `fixlanka_login_at_${user.id}`
+      const existing = sessionStorage.getItem(key)
+      if (existing) return existing
+      const nowIso = new Date().toISOString()
+      sessionStorage.setItem(key, nowIso)
+      return nowIso
+    } catch {
+      return new Date().toISOString()
+    }
+  })
+  const [readNotifIds, setReadNotifIds] = useState(() => {
+    try {
+      const raw = localStorage.getItem(`fixlanka_notif_read_${user.id}`)
+      const parsed = raw ? JSON.parse(raw) : []
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  })
 
   const isVerifiedTech = user.role === 'TECHNICIAN'
+  const ongoingJobs = acceptedJobs.filter((j) => j.status === 'ACCEPTED')
+  const completedFixLankaJobs = acceptedJobs.filter((j) => j.status === 'COMPLETED')
+  const isAtOngoingLimit = ongoingJobs.length >= 3
+
+  const roleNotifications = useMemo(
+    () =>
+      buildRoleNotifications({
+        user,
+        isVerifiedTech,
+        loginTimeIso,
+        myApplication,
+        availableJobs,
+        acceptedJobs,
+        myRequests,
+      }),
+    [user, isVerifiedTech, loginTimeIso, myApplication, availableJobs, acceptedJobs, myRequests]
+  )
+
+  const unreadNotifCount = useMemo(() => {
+    const readSet = new Set(readNotifIds)
+    return roleNotifications.filter((n) => !readSet.has(n.id)).length
+  }, [roleNotifications, readNotifIds])
+
+  const unreadMessagesTotal = useMemo(
+    () =>
+      Object.values(chatSummariesByJobId).reduce(
+        (sum, item) => sum + (Number(item?.unreadCount) || 0),
+        0
+      ),
+    [chatSummariesByJobId]
+  )
+
+  // Poll real-time chat summaries & unread message counts every 3s
+  useEffect(() => {
+    const token = getAuthToken()
+    if (!token) return
+
+    let active = true
+    const loadChatSummaries = () => {
+      fetch(`${API_BASE_URL}/api/jobs/messages/summary`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((rows) => {
+          if (!active || !Array.isArray(rows)) return
+          const map = {}
+          rows.forEach((row) => {
+            map[row.jobId] = row
+          })
+          setChatSummariesByJobId(map)
+        })
+        .catch(() => {})
+    }
+
+    loadChatSummaries()
+    const timer = setInterval(loadChatSummaries, 3000)
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [user.id])
+
+  const handleChatSeen = useCallback((jobId, latestSentMsg) => {
+    const sentPreviewMeta = latestSentMsg
+      ? {
+          lastMessage:
+            latestSentMsg.content ||
+            (latestSentMsg.attachmentType?.startsWith('image/')
+              ? 'Photo attachment'
+              : `File: ${latestSentMsg.attachmentName || 'Attachment'}`),
+          lastSenderName: latestSentMsg.senderName,
+          lastMessageAt: latestSentMsg.createdAt,
+        }
+      : null
+    setChatSummariesByJobId((prev) => {
+      const existing = prev[jobId] || { jobId }
+      const targetPartnerId = existing.partnerId
+      const next = { ...prev }
+      Object.keys(next).forEach((idKey) => {
+        const entry = next[idKey]
+        if (
+          Number(idKey) === Number(jobId) ||
+          (targetPartnerId && entry?.partnerId === targetPartnerId)
+        ) {
+          next[idKey] = {
+            ...entry,
+            unreadCount: 0,
+            ...(Number(idKey) === Number(jobId) && sentPreviewMeta ? sentPreviewMeta : {}),
+          }
+        }
+      })
+      if (!next[jobId]) {
+        next[jobId] = {
+          ...existing,
+          unreadCount: 0,
+          ...(sentPreviewMeta || {}),
+        }
+      }
+      return next
+    })
+  }, [])
+
+  const openJobChatPage = useCallback((jobId) => {
+    setSelectedChatJobId(jobId)
+    setActiveTab('MESSAGES')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [])
+
+  const persistReadIds = useCallback(
+    (nextIds) => {
+      setReadNotifIds(nextIds)
+      try {
+        localStorage.setItem(`fixlanka_notif_read_${user.id}`, JSON.stringify(nextIds))
+      } catch {
+        // Ignore storage quota issues
+      }
+    },
+    [user.id]
+  )
+
+  const handleMarkNotifRead = useCallback(
+    (id) => {
+      if (!id || readNotifIds.includes(id)) return
+      persistReadIds([...readNotifIds, id])
+    },
+    [readNotifIds, persistReadIds]
+  )
+
+  const handleMarkAllNotifsRead = useCallback(() => {
+    const merged = Array.from(new Set([...readNotifIds, ...roleNotifications.map((n) => n.id)]))
+    persistReadIds(merged)
+  }, [readNotifIds, roleNotifications, persistReadIds])
 
   const applyCustomerLocation = useCallback((lat, lng, accuracy) => {
     const roundedAcc = Math.round(accuracy || 0)
@@ -390,7 +570,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
           if (Array.isArray(acceptedData)) setAcceptedJobs(acceptedData)
           if (Array.isArray(availableData)) setAvailableJobs(availableData)
         })
-        .catch(() => {})
+        .catch(() => { })
     } else {
       Promise.all([
         fetch(`${API_BASE_URL}/api/jobs/my-requests`, {
@@ -413,7 +593,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
             setTechPhonesByName(map)
           }
         })
-        .catch(() => {})
+        .catch(() => { })
     }
 
     return () => {
@@ -435,7 +615,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
         .then((rows) => {
           if (Array.isArray(rows)) setAvailableJobs(rows)
         })
-        .catch(() => {})
+        .catch(() => { })
     }
 
     const timer = setInterval(pollAvailable, 4000)
@@ -451,11 +631,12 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
     prevRequestStatusRef.current = map
   }, [myRequests])
 
-  const hasOpenCustomerReq = !isVerifiedTech && myRequests.some((r) => r.status === 'OPEN')
+  const hasActiveCustomerReq =
+    !isVerifiedTech && myRequests.some((r) => r.status === 'OPEN' || r.status === 'ACCEPTED')
 
-  // Poll customer's open requests every 3s and move automatically to ACTIVITY when accepted
+  // Poll customer's open/ongoing requests every 3s for accepted & completed updates
   useEffect(() => {
-    if (isVerifiedTech || !hasOpenCustomerReq) return
+    if (isVerifiedTech || !hasActiveCustomerReq) return
     const token = getAuthToken()
     if (!token) return
 
@@ -488,7 +669,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
       active = false
       clearInterval(timer)
     }
-  }, [isVerifiedTech, hasOpenCustomerReq])
+  }, [isVerifiedTech, hasActiveCustomerReq])
 
   const incomingRingJob = isVerifiedTech
     ? availableJobs.find((j) => j.targetTechnicianId === user.id)
@@ -504,14 +685,21 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
   const handleAcceptJob = async (jobId) => {
     const token = getAuthToken()
     if (!token) return
+    setJobActionError('')
     const res = await fetch(`${API_BASE_URL}/api/jobs/${jobId}/accept`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
     })
+    const data = await res.json().catch(() => ({}))
     if (res.ok) {
-      const accepted = await res.json()
-      setAcceptedJobs((prev) => [accepted, ...prev])
+      setAcceptedJobs((prev) => [data, ...prev])
       setAvailableJobs((prev) => prev.filter((j) => j.id !== jobId))
+      setActiveTab('ACTIVITY')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    } else {
+      setJobActionError(
+        data.message || 'Maximum 3 ongoing jobs allowed. Complete 1 ongoing job first.'
+      )
       setActiveTab('ACTIVITY')
       window.scrollTo({ top: 0, behavior: 'smooth' })
     }
@@ -529,20 +717,120 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
     }
   }
 
-  const handleCompleteJob = async (jobId) => {
+  const stopCameraStream = useCallback(() => {
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current.getTracks().forEach((track) => track.stop())
+      cameraStreamRef.current = null
+    }
+    setCameraOpen(false)
+  }, [])
+
+  useEffect(() => {
+    if (!cameraOpen || !cameraVideoRef.current || !cameraStreamRef.current) return
+    const videoEl = cameraVideoRef.current
+    videoEl.srcObject = cameraStreamRef.current
+    videoEl.play().catch(() => { })
+  }, [cameraOpen])
+
+  useEffect(() => () => stopCameraStream(), [stopCameraStream])
+
+  const closeCompleteModal = () => {
+    if (completingBusy) return
+    stopCameraStream()
+    setCompletingJob(null)
+    setCompletionPhoto('')
+    setCompletionError('')
+  }
+
+  const openCompleteModal = (job) => {
+    stopCameraStream()
+    setCompletingJob(job)
+    setCompletionPhoto('')
+    setCompletionError('')
+  }
+
+  const handleOpenCamera = async () => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCompletionError('Live camera is unavailable in this browser. Use Upload Photo instead.')
+      return
+    }
+    stopCameraStream()
+    setCompletionError('')
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false,
+      })
+      cameraStreamRef.current = stream
+      setCompletionPhoto('')
+      setCameraOpen(true)
+    } catch {
+      setCompletionError(
+        'Camera permission denied or no camera found. Please allow camera access or use Upload Photo.'
+      )
+    }
+  }
+
+  const handleCaptureCameraPhoto = () => {
+    const shot = captureVideoFrameDataUrl(cameraVideoRef.current, 720)
+    if (!shot) {
+      setCompletionError('Camera preview is still loading. Please try again.')
+      return
+    }
+    setCompletionPhoto(shot)
+    setCompletionError('')
+    stopCameraStream()
+  }
+
+  const handleCompletionFileChange = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (!file.type.startsWith('image/')) {
+      setCompletionError('Please choose an image file (JPG, PNG, or WEBP).')
+      return
+    }
+    try {
+      const compressed = await compressWorkPhoto(file, 720)
+      setCompletionPhoto(compressed)
+      setCompletionError('')
+    } catch {
+      setCompletionError('Could not read the selected image. Try another photo.')
+    }
+  }
+
+  const handleConfirmCompleteJob = async () => {
+    if (!completingJob) return
+    if (!completionPhoto) {
+      setCompletionError('Please upload a completed work photo before marking this job done.')
+      return
+    }
     const token = getAuthToken()
     if (!token) return
-    const res = await fetch(`${API_BASE_URL}/api/jobs/${jobId}/complete`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({}),
-    })
-    if (res.ok) {
-      const updated = await res.json()
-      setAcceptedJobs((prev) => prev.map((j) => (j.id === jobId ? updated : j)))
+    setCompletingBusy(true)
+    setCompletionError('')
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/jobs/${completingJob.id}/complete`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ workPhoto: completionPhoto }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setCompletionError(data.message || 'Could not mark job as completed.')
+        return
+      }
+      setAcceptedJobs((prev) => prev.map((j) => (j.id === completingJob.id ? data : j)))
+      stopCameraStream()
+      setCompletingJob(null)
+      setCompletionPhoto('')
+    } catch {
+      setCompletionError('Network error while completing job.')
+    } finally {
+      setCompletingBusy(false)
     }
   }
 
@@ -557,7 +845,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
         .then((latest) => {
           if (latest) onUserUpdate(latest)
         })
-        .catch(() => {})
+        .catch(() => { })
     }
     window.addEventListener('focus', syncUserRole)
     return () => window.removeEventListener('focus', syncUserRole)
@@ -599,6 +887,12 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
               >
                 <span className="dash-nav-icon">
                   <NavIcon id={item.id} />
+                  {item.id === 'NOTIFICATIONS' && unreadNotifCount > 0 && (
+                    <span className="dash-nav-badge">{unreadNotifCount > 9 ? '9+' : unreadNotifCount}</span>
+                  )}
+                  {item.id === 'MESSAGES' && unreadMessagesTotal > 0 && (
+                    <span className="dash-nav-badge">{unreadMessagesTotal > 9 ? '9+' : unreadMessagesTotal}</span>
+                  )}
                 </span>
                 <span className="dash-nav-tooltip">{item.label}</span>
               </button>
@@ -673,7 +967,9 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
               title="Notifications"
             >
               <NavIcon id="NOTIFICATIONS" />
-              <span className="dash-bell-dot" />
+              {unreadNotifCount > 0 && (
+                <span className="dash-bell-count">{unreadNotifCount > 9 ? '9+' : unreadNotifCount}</span>
+              )}
             </button>
 
             <div className="dash-user-menu">
@@ -749,9 +1045,11 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                 <button
                   type="button"
                   className="tech-mini-accept-btn"
+                  disabled={isAtOngoingLimit}
+                  title={isAtOngoingLimit ? 'Complete 1 ongoing work before accepting another job' : ''}
                   onClick={() => handleAcceptJob(incomingRingJob.id)}
                 >
-                  Accept Job
+                  {isAtOngoingLimit ? 'Limit 3/3' : 'Accept Job'}
                 </button>
                 <button
                   type="button"
@@ -842,7 +1140,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                 </div>
               )}
 
-              <div className="dash-categories-panel">
+              <div id="dash-services-panel" className="dash-categories-panel">
                 <div className="dash-categories-head">
                   <h2>Services</h2>
                   <div className="dash-services-head-right">
@@ -894,20 +1192,60 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                   </div>
                 )}
               </div>
+
+              <HomePromoBanners
+                isVerifiedTech={isVerifiedTech}
+                onBecomeTech={() => {
+                  setActiveTab('BECOME_TECHNICIAN')
+                  window.scrollTo({ top: 0, behavior: 'smooth' })
+                }}
+                onViewActivity={() => {
+                  setActiveTab('ACTIVITY')
+                  window.scrollTo({ top: 0, behavior: 'smooth' })
+                }}
+                onFindHelp={() => {
+                  document
+                    .getElementById('dash-services-panel')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }}
+              />
+
+              <HomeAboutSection
+                onBrowseServices={() => {
+                  document
+                    .getElementById('dash-services-panel')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }}
+                onOpenFaq={() => {
+                  setActiveTab('FAQ')
+                  window.scrollTo({ top: 0, behavior: 'smooth' })
+                }}
+              />
             </section>
           )}
 
           {activeTab === 'ACTIVITY' && (
             <section className="dash-section">
               <h2 className="dash-page-title">
-                {isVerifiedTech ? 'Accepted Jobs & Customer Requests' : 'My Service Requests'}
+                {isVerifiedTech ? 'Ongoing Work & Customer Requests' : 'My Service Requests'}
               </h2>
               {isVerifiedTech ? (
                 <>
+                  {jobActionError && <div className="tech-form-error">{jobActionError}</div>}
+
                   <div className="dash-panel">
                     <div className="dash-categories-head">
                       <h2>Customer Requests ({availableJobs.length})</h2>
+                      <span className={`tech-capacity-pill ${isAtOngoingLimit ? 'full' : ''}`}>
+                        Ongoing Slots: {ongoingJobs.length}/3 Used
+                      </span>
                     </div>
+                    {isAtOngoingLimit && (
+                      <div className="tech-limit-banner" role="alert">
+                        Maximum <strong>3 ongoing works</strong> reached. Complete at least <strong>1</strong>{' '}
+                        ongoing work below to unlock accepting the next request.
+                      </div>
+                    )}
                     {availableJobs.length === 0 ? (
                       <p className="dash-empty-text">No open customer requests right now.</p>
                     ) : (
@@ -921,9 +1259,10 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                                   <button
                                     type="button"
                                     className="tech-mini-accept-btn"
+                                    disabled={isAtOngoingLimit}
                                     onClick={() => handleAcceptJob(job.id)}
                                   >
-                                    Accept Job
+                                    {isAtOngoingLimit ? 'Limit 3/3 Reached' : 'Accept Job'}
                                   </button>
                                   <button
                                     type="button"
@@ -950,17 +1289,67 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
 
                   <div className="dash-panel">
                     <div className="dash-categories-head">
-                      <h2>Accepted &amp; Completed Work History ({acceptedJobs.length})</h2>
+                      <h2>Ongoing Work ({ongoingJobs.length}/3)</h2>
+                      <span className="dash-card-pill amber">Active Capacity: {ongoingJobs.length} / 3</span>
                     </div>
-                    {acceptedJobs.length === 0 && workItems.length === 0 ? (
+                    {ongoingJobs.length === 0 ? (
                       <p className="dash-empty-text">
-                        No accepted or completed jobs yet. Accept customer requests above to see them
-                        here and highlight locations on your coverage map.
+                        No ongoing work right now. Accept up to 3 customer requests above to start working.
                       </p>
                     ) : (
                       <div className="tech-activity-history-list">
-                        {acceptedJobs.map((job) => (
-                          <div key={`acc-${job.id}`} className="tech-activity-history-row">
+                        {ongoingJobs.map((job) => (
+                          <div key={`ong-${job.id}`} className="tech-activity-history-row ongoing">
+                            <div className="tech-activity-body">
+                              <div className="tech-activity-top">
+                                <div className="tech-ongoing-title-wrap">
+                                  <strong>{job.title}</strong>
+                                  <span className="dash-card-pill amber">ONGOING</span>
+                                </div>
+                                <button
+                                  type="button"
+                                  className="tech-complete-job-btn"
+                                  onClick={() => openCompleteModal(job)}
+                                >
+                                  ✓ Complete Job
+                                </button>
+                              </div>
+                              <div className="tech-activity-meta">
+                                Customer: <strong>{job.customerName}</strong>
+                                {job.customerPhone ? ` • ${job.customerPhone}` : ''} &bull;{' '}
+                                {job.town ? `${job.town}, ` : ''}
+                                {job.district} {job.budgetLkr ? `• ${job.budgetLkr}` : ''}
+                              </div>
+                              {job.description && (
+                                <p className="tech-activity-notes">{job.description}</p>
+                              )}
+                              <JobWorkflowStepper status={job.status} />
+                              <ContactActionButtons
+                                phone={job.customerPhone}
+                                unreadCount={chatSummariesByJobId[job.id]?.unreadCount || 0}
+                                onOpenChat={() => openJobChatPage(job.id)}
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="dash-panel">
+                    <div className="dash-categories-head">
+                      <h2>
+                        Completed Work History ({completedFixLankaJobs.length + workItems.length})
+                      </h2>
+                    </div>
+                    {completedFixLankaJobs.length === 0 && workItems.length === 0 ? (
+                      <p className="dash-empty-text">
+                        No completed work yet. Click &ldquo;Complete Job&rdquo; on an ongoing work above when finished.
+                      </p>
+                    ) : (
+                      <div className="tech-activity-history-list">
+                        {completedFixLankaJobs.map((job) => (
+                          <div key={`done-${job.id}`} className="tech-activity-history-row">
                             {job.workPhoto && (
                               <img
                                 className="tech-activity-thumb"
@@ -971,17 +1360,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                             <div className="tech-activity-body">
                               <div className="tech-activity-top">
                                 <strong>{job.title}</strong>
-                                {job.status === 'ACCEPTED' ? (
-                                  <button
-                                    type="button"
-                                    className="tech-mini-action-btn"
-                                    onClick={() => handleCompleteJob(job.id)}
-                                  >
-                                    Mark Completed
-                                  </button>
-                                ) : (
-                                  <span className="dash-card-pill green">COMPLETED</span>
-                                )}
+                                <span className="dash-card-pill green">DONE ✓</span>
                               </div>
                               <div className="tech-activity-meta">
                                 Customer: {job.customerName}
@@ -992,7 +1371,12 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                               {job.description && (
                                 <p className="tech-activity-notes">{job.description}</p>
                               )}
-                              <ContactActionButtons phone={job.customerPhone} />
+                              <JobWorkflowStepper status={job.status} />
+                              <ContactActionButtons
+                                phone={job.customerPhone}
+                                unreadCount={chatSummariesByJobId[job.id]?.unreadCount || 0}
+                                onOpenChat={() => openJobChatPage(job.id)}
+                              />
                             </div>
                           </div>
                         ))}
@@ -1043,19 +1427,25 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                           ''
                         return (
                           <div key={req.id} className="tech-activity-history-row">
+                            {req.workPhoto && (
+                              <img
+                                className="tech-activity-thumb"
+                                src={req.workPhoto}
+                                alt={`${req.title} completed work`}
+                              />
+                            )}
                             <div className="tech-activity-body">
                               <div className="tech-activity-top">
                                 <strong>{req.title}</strong>
                                 <span
-                                  className={`dash-card-pill ${
-                                    req.status === 'COMPLETED'
-                                      ? 'green'
-                                      : req.status === 'ACCEPTED'
-                                        ? 'amber'
-                                        : req.status === 'DECLINED'
-                                          ? 'red'
-                                          : 'navy'
-                                  }`}
+                                  className={`dash-card-pill ${req.status === 'COMPLETED'
+                                    ? 'green'
+                                    : req.status === 'ACCEPTED'
+                                      ? 'amber'
+                                      : req.status === 'DECLINED'
+                                        ? 'red'
+                                        : 'navy'
+                                    }`}
                                 >
                                   {req.status}
                                 </span>
@@ -1066,8 +1456,13 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                                 {req.technicianName ? ` • Technician: ${req.technicianName}` : ''}
                                 {resolvedTechPhone ? ` • ${resolvedTechPhone}` : ''}
                               </div>
+                              <JobWorkflowStepper status={req.status} />
                               {(req.status === 'ACCEPTED' || req.status === 'COMPLETED') && (
-                                <ContactActionButtons phone={resolvedTechPhone} />
+                                <ContactActionButtons
+                                  phone={resolvedTechPhone}
+                                  unreadCount={chatSummariesByJobId[req.id]?.unreadCount || 0}
+                                  onOpenChat={() => openJobChatPage(req.id)}
+                                />
                               )}
                             </div>
                           </div>
@@ -1080,55 +1475,46 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
             </section>
           )}
 
+          {activeTab === 'MESSAGES' && (
+            <MessagesPage
+              currentUser={user}
+              isVerifiedTech={isVerifiedTech}
+              jobs={isVerifiedTech ? acceptedJobs : myRequests}
+              chatSummariesByJobId={chatSummariesByJobId}
+              selectedJobId={selectedChatJobId}
+              onSelectJobId={setSelectedChatJobId}
+              onMessagesSeen={handleChatSeen}
+              onBackToActivity={() => setActiveTab('ACTIVITY')}
+              resolveTechnicianPhone={(req) =>
+                req.technicianPhone ||
+                (req.technicianName
+                  ? techPhonesByName[req.technicianName.trim().toLowerCase()]
+                  : '') ||
+                (req.targetTechnicianName
+                  ? techPhonesByName[req.targetTechnicianName.trim().toLowerCase()]
+                  : '') ||
+                ''
+              }
+            />
+          )}
+
           {activeTab === 'NOTIFICATIONS' && (
-            <section className="dash-section">
-              <h2 className="dash-page-title">Notifications</h2>
-              <div className="dash-panel">
-                {isVerifiedTech &&
-                  availableJobs
-                    .filter((j) => j.targetTechnicianId === user.id)
-                    .map((job) => (
-                      <div key={`n-${job.id}`} className="dash-notif-item">
-                        <span className="dash-notif-dot" style={{ background: '#ef4444' }} />
-                        <div style={{ flex: 1 }}>
-                          <h4>
-                            Incoming {job.category} Request from {job.customerName}
-                          </h4>
-                          <p>
-                            Location: {job.town ? `${job.town}, ` : ''}
-                            {job.district}{' '}
-                            {job.customerPhone ? `• Phone: ${job.customerPhone}` : ''}
-                          </p>
-                        </div>
-                        <div className="tech-activity-actions">
-                          <button
-                            type="button"
-                            className="tech-mini-accept-btn"
-                            onClick={() => handleAcceptJob(job.id)}
-                          >
-                            Accept
-                          </button>
-                          <button
-                            type="button"
-                            className="tech-ring-decline-btn"
-                            onClick={() => handleDeclineJob(job.id)}
-                          >
-                            Decline
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                <div className="dash-notif-item">
-                  <span className="dash-notif-dot" />
-                  <div>
-                    <h4>Welcome to FixLanka</h4>
-                    <p>
-                      Your account ({user.email}) is active. Explore verified technicians from Home.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </section>
+            <NotificationsPanel
+              isVerifiedTech={isVerifiedTech}
+              notifications={roleNotifications}
+              readIds={readNotifIds}
+              isAtOngoingLimit={isAtOngoingLimit}
+              onMarkRead={handleMarkNotifRead}
+              onMarkAllRead={handleMarkAllNotifsRead}
+              onAcceptJob={handleAcceptJob}
+              onDeclineJob={handleDeclineJob}
+              onNavigateTab={setActiveTab}
+              onSelectCategoryAndFind={(categoryName) => {
+                setSelectedService(categoryName)
+                setActiveTab('FIND_TECHNICIAN')
+                window.scrollTo({ top: 0, behavior: 'smooth' })
+              }}
+            />
           )}
 
           {activeTab === 'ACCOUNT' && (
@@ -1138,18 +1524,6 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
               onLogout={onLogout}
               onNavigateTab={setActiveTab}
             />
-          )}
-
-          {activeTab === 'HOTLINE' && (
-            <section className="dash-section">
-              <h2 className="dash-page-title">Hotline</h2>
-              <div className="dash-panel dash-hotline-card">
-                <span className="dash-card-pill green">24/7 Support</span>
-                <h3>FixLanka Support Hotline</h3>
-                <p>Need urgent help with a repair or booking? Reach our support desk directly.</p>
-                <div className="dash-hotline-number">+94 11 234 5678</div>
-              </div>
-            </section>
           )}
 
           {activeTab === 'FIND_TECHNICIAN' && selectedService && (
@@ -1206,32 +1580,168 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
             <BecomeTechnician user={user} onBack={() => setActiveTab('HOME')} />
           )}
 
-          {activeTab === 'FAQ' && (
-            <section className="dash-section">
-              <h2 className="dash-page-title">FAQ</h2>
-              <div className="dash-faq-list">
-                {FAQS.map((item, idx) => {
-                  const expanded = openFaq === idx
-                  return (
-                    <div key={item.q} className="dash-faq-item">
-                      <button
-                        type="button"
-                        className="dash-faq-q"
-                        onClick={() => setOpenFaq(expanded ? -1 : idx)}
-                        aria-expanded={expanded}
-                      >
-                        <span>{item.q}</span>
-                        <span>{expanded ? '−' : '+'}</span>
-                      </button>
-                      {expanded && <p className="dash-faq-a">{item.a}</p>}
-                    </div>
-                  )
-                })}
-              </div>
-            </section>
-          )}
+          {activeTab === 'FAQ' && <FaqSection />}
         </main>
       </div>
+
+      {/* Required Completed Work Proof Photo Modal */}
+      {completingJob && (
+        <div
+          className="cust-profile-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Upload completed work photo"
+          onClick={closeCompleteModal}
+        >
+          <div className="tech-complete-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="cust-profile-modal-head">
+              <div>
+                <h3>Complete Job &amp; Proof Photo</h3>
+                <p className="tech-complete-sub">
+                  {completingJob.title} &bull; Customer: <strong>{completingJob.customerName}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                className="cust-profile-modal-close"
+                disabled={completingBusy}
+                onClick={closeCompleteModal}
+                aria-label="Close modal"
+              >
+                &times;
+              </button>
+            </div>
+
+            {completionError && <div className="tech-form-error">{completionError}</div>}
+
+            <div className="tech-complete-upload-box">
+              {completionPhoto ? (
+                <div className="tech-complete-preview-wrap">
+                  <img
+                    src={completionPhoto}
+                    alt="Completed work proof"
+                    className="tech-complete-preview-img"
+                  />
+                  <div className="tech-complete-preview-actions">
+                    <button
+                      type="button"
+                      className="tech-pro-link-btn"
+                      onClick={handleOpenCamera}
+                    >
+                      Retake Photo
+                    </button>
+                    <label className="tech-pro-link-btn" style={{ cursor: 'pointer' }}>
+                      Upload Another
+                      <input
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        onChange={handleCompletionFileChange}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="tech-ring-decline-btn"
+                      onClick={() => setCompletionPhoto('')}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              ) : cameraOpen ? (
+                <div className="tech-camera-stage">
+                  <video
+                    ref={cameraVideoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    className="tech-camera-video"
+                  />
+                  <div className="tech-camera-controls">
+                    <button
+                      type="button"
+                      className="tech-pro-link-btn"
+                      onClick={stopCameraStream}
+                    >
+                      Cancel Camera
+                    </button>
+                    <button
+                      type="button"
+                      className="tech-capture-photo-btn"
+                      onClick={handleCaptureCameraPhoto}
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                        <circle cx="12" cy="13" r="4" />
+                      </svg>
+                      <span>Capture Photo</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="tech-complete-dropzone">
+                  <div className="tech-complete-icon-badge" aria-hidden="true">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" fill="currentColor" fillOpacity="0.14" />
+                      <circle cx="12" cy="13" r="4" />
+                    </svg>
+                  </div>
+                  <strong>Add Completed Work Photo *</strong>
+                  <span className="tech-complete-drop-hint">
+                    Take a live photo or upload from device to mark this job Done
+                  </span>
+                  <div className="tech-complete-source-actions">
+                    <button
+                      type="button"
+                      className="tech-capture-photo-btn"
+                      onClick={handleOpenCamera}
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                        <circle cx="12" cy="13" r="4" />
+                      </svg>
+                      <span>Take Photo</span>
+                    </button>
+                    <label className="tech-upload-photo-btn">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="17 8 12 3 7 8" />
+                        <line x1="12" y1="3" x2="12" y2="15" />
+                      </svg>
+                      <span>Upload Photo</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        onChange={handleCompletionFileChange}
+                      />
+                    </label>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="cust-profile-modal-foot">
+              <button
+                type="button"
+                className="tech-pro-link-btn"
+                disabled={completingBusy}
+                onClick={closeCompleteModal}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="tech-complete-job-btn"
+                disabled={completingBusy || !completionPhoto}
+                onClick={handleConfirmCompleteJob}
+              >
+                {completingBusy ? 'Saving...' : 'Confirm & Mark Done ✓'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

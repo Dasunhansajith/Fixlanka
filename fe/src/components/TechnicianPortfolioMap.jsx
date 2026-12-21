@@ -3,31 +3,9 @@ import TechnicianCoverageMap from './TechnicianCoverageMap'
 import { ALL_DISTRICTS } from './sriLankaDistricts'
 import VerifiedBadge from './VerifiedBadge'
 import { getAuthToken } from '../utils/authStorage'
+import { compressWorkPhoto } from '../utils/imageUtils'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8082'
-
-function compressWorkPhoto(file, maxDim = 680) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => {
-      const img = new Image()
-      img.onload = () => {
-        const scale = Math.min(1, maxDim / Math.max(img.width, img.height))
-        const w = Math.max(1, Math.round(img.width * scale))
-        const h = Math.max(1, Math.round(img.height * scale))
-        const canvas = document.createElement('canvas')
-        canvas.width = w
-        canvas.height = h
-        canvas.getContext('2d').drawImage(img, 0, 0, w, h)
-        resolve(canvas.toDataURL('image/jpeg', 0.82))
-      }
-      img.onerror = reject
-      img.src = reader.result
-    }
-    reader.onerror = reject
-    reader.readAsDataURL(file)
-  })
-}
 
 export function TechnicianWorkHistoryCard({
   myApplication,

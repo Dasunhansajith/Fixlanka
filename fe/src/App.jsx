@@ -255,6 +255,13 @@ function App() {
   }
 
   const handleLogout = () => {
+    const token = getAuthToken()
+    if (token) {
+      fetch(`${API_BASE_URL}/api/auth/offline`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {})
+    }
     clearAuthToken()
     setUser(null)
     setMode('login')

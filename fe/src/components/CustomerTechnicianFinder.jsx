@@ -639,6 +639,15 @@ function CustomerTechnicianFinder({
                         <VerifiedBadge size={15} />
                         {idx === 0 && <span className="cust-nearest-badge">Nearest</span>}
                         {isSelected && <span className="cust-route-active-pill">On Map</span>}
+                        <span
+                          className={`cust-capacity-badge ${
+                            (tech.ongoingJobs || 0) >= 3 ? 'busy' : ''
+                          }`}
+                        >
+                          {(tech.ongoingJobs || 0) >= 3
+                            ? 'Busy (3/3 Ongoing)'
+                            : `${tech.ongoingJobs || 0}/3 Ongoing`}
+                        </span>
                       </div>
 
                       <span className="cust-tech-biz">{tech.businessName}</span>
@@ -681,13 +690,17 @@ function CustomerTechnicianFinder({
                       <button
                         type="button"
                         className="cust-card-pick-btn"
-                        disabled={sendingTechId !== null}
+                        disabled={sendingTechId !== null || (tech.ongoingJobs || 0) >= 3}
                         onClick={(e) => {
                           e.stopPropagation()
                           handlePickAndNotify(tech)
                         }}
                       >
-                        {isSendingThis ? 'Sending...' : 'Pick & Request →'}
+                        {(tech.ongoingJobs || 0) >= 3
+                          ? 'Busy (3/3)'
+                          : isSendingThis
+                            ? 'Sending...'
+                            : 'Pick & Request →'}
                       </button>
                     </div>
                   </div>
@@ -845,14 +858,18 @@ function CustomerTechnicianFinder({
               <button
                 type="button"
                 className="cust-card-pick-btn"
-                disabled={sendingTechId !== null}
+                disabled={sendingTechId !== null || (profileTech.ongoingJobs || 0) >= 3}
                 onClick={() => {
                   const chosen = profileTech
                   setProfileTech(null)
                   handlePickAndNotify(chosen)
                 }}
               >
-                {sendingTechId === profileTech.id ? 'Sending...' : `Pick ${profileTech.fullName} & Request →`}
+                {(profileTech.ongoingJobs || 0) >= 3
+                  ? 'Busy (3/3 Ongoing)'
+                  : sendingTechId === profileTech.id
+                    ? 'Sending...'
+                    : `Pick ${profileTech.fullName} & Request →`}
               </button>
             </div>
           </div>

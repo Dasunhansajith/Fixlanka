@@ -106,13 +106,6 @@ function AccountSection({ user, onUserUpdate, onLogout, onNavigateTab }) {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [pwStatus, setPwStatus] = useState(null)
   const [pwSaving, setPwSaving] = useState(false)
-
-  const [notifPrefs, setNotifPrefs] = useState({
-    email: true,
-    booking: true,
-    quote: true,
-  })
-  const [language, setLanguage] = useState('English')
   const [techApp, setTechApp] = useState(null)
 
   useEffect(() => {
@@ -274,16 +267,6 @@ function AccountSection({ user, onUserUpdate, onLogout, onNavigateTab }) {
     } finally {
       setPwSaving(false)
     }
-  }
-
-  const handleDownloadData = () => {
-    const blob = new Blob([JSON.stringify(user, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'fixlanka-account-data.json'
-    a.click()
-    URL.revokeObjectURL(url)
   }
 
   const toggleSetting = (key) => {
@@ -611,114 +594,6 @@ function AccountSection({ user, onUserUpdate, onLogout, onNavigateTab }) {
           <button
             type="button"
             className="acc-setting-row"
-            onClick={() => toggleSetting('notifications')}
-            aria-expanded={openSetting === 'notifications'}
-          >
-            <span className="acc-setting-left">
-              <span className="acc-setting-icon">
-                <SettingsIcon name="notifications" />
-              </span>
-              <span className="acc-setting-text">
-                <strong>Notification Settings</strong>
-                <small>Email, Booking, Quote Notifications</small>
-              </span>
-            </span>
-            <span className={`acc-chevron ${openSetting === 'notifications' ? 'open' : ''}`}>&rsaquo;</span>
-          </button>
-
-          {openSetting === 'notifications' && (
-            <div className="acc-setting-drawer acc-toggles-list">
-              {[
-                { key: 'email', label: 'Email Notifications' },
-                { key: 'booking', label: 'Booking Updates' },
-                { key: 'quote', label: 'Technician Quote Alerts' },
-              ].map((item) => (
-                <label key={item.key} className="acc-toggle-item">
-                  <span>{item.label}</span>
-                  <input
-                    type="checkbox"
-                    checked={notifPrefs[item.key]}
-                    onChange={(e) =>
-                      setNotifPrefs((prev) => ({ ...prev, [item.key]: e.target.checked }))
-                    }
-                  />
-                </label>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="acc-setting-group">
-          <button
-            type="button"
-            className="acc-setting-row"
-            onClick={() => toggleSetting('privacy')}
-            aria-expanded={openSetting === 'privacy'}
-          >
-            <span className="acc-setting-left">
-              <span className="acc-setting-icon">
-                <SettingsIcon name="privacy" />
-              </span>
-              <span className="acc-setting-text">
-                <strong>Privacy Settings</strong>
-                <small>Data Privacy, Download Data, Account Deletion</small>
-              </span>
-            </span>
-            <span className={`acc-chevron ${openSetting === 'privacy' ? 'open' : ''}`}>&rsaquo;</span>
-          </button>
-
-          {openSetting === 'privacy' && (
-            <div className="acc-setting-drawer">
-              <p className="acc-drawer-note">
-                Your personal details are used only to connect you with verified FixLanka
-                technicians.
-              </p>
-              <button type="button" className="acc-btn-secondary" onClick={handleDownloadData}>
-                Download My Account Data (JSON)
-              </button>
-            </div>
-          )}
-        </div>
-
-        <div className="acc-setting-group">
-          <button
-            type="button"
-            className="acc-setting-row"
-            onClick={() => toggleSetting('language')}
-            aria-expanded={openSetting === 'language'}
-          >
-            <span className="acc-setting-left">
-              <span className="acc-setting-icon">
-                <SettingsIcon name="language" />
-              </span>
-              <span className="acc-setting-text">
-                <strong>Language</strong>
-                <small>English, Sinhala, Tamil ({language})</small>
-              </span>
-            </span>
-            <span className={`acc-chevron ${openSetting === 'language' ? 'open' : ''}`}>&rsaquo;</span>
-          </button>
-
-          {openSetting === 'language' && (
-            <div className="acc-setting-drawer acc-lang-row">
-              {['English', 'සිංහල', 'தமிழ்'].map((lang) => (
-                <button
-                  key={lang}
-                  type="button"
-                  className={`acc-lang-pill ${language === lang ? 'active' : ''}`}
-                  onClick={() => setLanguage(lang)}
-                >
-                  {lang}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="acc-setting-group">
-          <button
-            type="button"
-            className="acc-setting-row"
             onClick={() => toggleSetting('help')}
             aria-expanded={openSetting === 'help'}
           >
@@ -736,13 +611,32 @@ function AccountSection({ user, onUserUpdate, onLogout, onNavigateTab }) {
 
           {openSetting === 'help' && (
             <div className="acc-setting-drawer acc-lang-row">
-              <button
-                type="button"
+              <a
+                href={`mailto:support@fixlanka.lk?subject=${encodeURIComponent(
+                  'FixLanka Help & Support Request'
+                )}&body=${encodeURIComponent(
+                  `Name: ${fullName || user.fullName || ''}\nAccount Email: ${
+                    user.email || ''
+                  }\n\nMessage:\n`
+                )}`}
                 className="acc-btn-secondary"
-                onClick={() => onNavigateTab('HOTLINE')}
               >
-                Open 24/7 Hotline
-              </button>
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="2" y="4" width="20" height="16" rx="2" />
+                  <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                </svg>
+                <span>Mail</span>
+              </a>
               <button
                 type="button"
                 className="acc-btn-secondary"
@@ -750,35 +644,6 @@ function AccountSection({ user, onUserUpdate, onLogout, onNavigateTab }) {
               >
                 View FAQs
               </button>
-            </div>
-          )}
-        </div>
-
-        <div className="acc-setting-group">
-          <button
-            type="button"
-            className="acc-setting-row"
-            onClick={() => toggleSetting('legal')}
-            aria-expanded={openSetting === 'legal'}
-          >
-            <span className="acc-setting-left">
-              <span className="acc-setting-icon">
-                <SettingsIcon name="legal" />
-              </span>
-              <span className="acc-setting-text">
-                <strong>About &amp; Legal</strong>
-                <small>About FixLanka, Terms, Privacy Policy</small>
-              </span>
-            </span>
-            <span className={`acc-chevron ${openSetting === 'legal' ? 'open' : ''}`}>&rsaquo;</span>
-          </button>
-
-          {openSetting === 'legal' && (
-            <div className="acc-setting-drawer">
-              <p className="acc-drawer-note">
-                <strong>FixLanka</strong> — Sri Lanka’s 1st smart repair experience connecting
-                customers with verified technicians islandwide.
-              </p>
             </div>
           )}
         </div>

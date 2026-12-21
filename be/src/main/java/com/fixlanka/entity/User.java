@@ -48,6 +48,8 @@ public class User {
 
     private Instant locationUpdatedAt;
 
+    private Instant lastActiveAt;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -190,5 +192,13 @@ public class User {
 
     public void setLocationUpdatedAt(Instant locationUpdatedAt) {
         this.locationUpdatedAt = locationUpdatedAt;
+    }
+
+    public Instant getLastActiveAt() {
+        return lastActiveAt;
+    }
+
+    public void setLastActiveAt(Instant lastActiveAt) {
+        this.lastActiveAt = lastActiveAt;
     }
 }

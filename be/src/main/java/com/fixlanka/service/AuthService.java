@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -96,6 +97,9 @@ public class AuthService {
             throw new BadCredentialsException("Invalid email or password.");
         }
 
+        user.setLastActiveAt(Instant.now());
+        userRepository.save(user);
+
         return new AuthResponse(jwtService.generateToken(user), UserDto.from(user));
     }
 
@@ -141,9 +145,18 @@ public class AuthService {
         user.setFullName(name);
         user.setGoogleId(sub);
         user.setAvatarUrl(picture);
+        user.setLastActiveAt(Instant.now());
         User saved = userRepository.save(user);
 
         return new AuthResponse(jwtService.generateToken(saved), UserDto.from(saved));
+    }
+
+    @Transactional
+    public void markOffline(String email) {
+        userRepository.findByEmail(email).ifPresent(user -> {
+            user.setLastActiveAt(null);
+            userRepository.save(user);
+        });
     }
 
     public UserDto getCurrentUser(String email) {

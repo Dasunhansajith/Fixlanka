@@ -3,6 +3,7 @@ package com.fixlanka.service;
 import com.fixlanka.dto.*;
 import com.fixlanka.entity.*;
 import com.fixlanka.repository.AdminActivityLogRepository;
+import com.fixlanka.repository.JobMessageRepository;
 import com.fixlanka.repository.ServiceJobRepository;
 import com.fixlanka.repository.TechnicianApplicationRepository;
 import com.fixlanka.repository.TechnicianWorkItemRepository;
@@ -21,6 +22,7 @@ public class AdminService {
     private final TechnicianApplicationRepository applicationRepository;
     private final TechnicianWorkItemRepository workItemRepository;
     private final ServiceJobRepository serviceJobRepository;
+    private final JobMessageRepository jobMessageRepository;
     private final AdminActivityLogRepository activityLogRepository;
 
     public AdminService(
@@ -28,11 +30,13 @@ public class AdminService {
             TechnicianApplicationRepository applicationRepository,
             TechnicianWorkItemRepository workItemRepository,
             ServiceJobRepository serviceJobRepository,
+            JobMessageRepository jobMessageRepository,
             AdminActivityLogRepository activityLogRepository) {
         this.userRepository = userRepository;
         this.applicationRepository = applicationRepository;
         this.workItemRepository = workItemRepository;
         this.serviceJobRepository = serviceJobRepository;
+        this.jobMessageRepository = jobMessageRepository;
         this.activityLogRepository = activityLogRepository;
     }
 
@@ -143,6 +147,8 @@ public class AdminService {
             job.setTargetTechnician(null);
             serviceJobRepository.save(job);
         }
+        jobMessageRepository.deleteByJobCustomer(target);
+        jobMessageRepository.deleteBySender(target);
         serviceJobRepository.deleteByCustomer(target);
         workItemRepository.deleteByUser(target);
         applicationRepository.deleteByUser(target);
