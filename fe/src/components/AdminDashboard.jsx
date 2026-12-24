@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import logoWhite from '../assets/fixlanka-logo-white.png'
-import { SERVICES } from '../constants/services'
+import { buildDefaultLocationRows, groupLocationsByProvince } from '../constants/locations'
+import { normalizeBackendCategories, SERVICES } from '../constants/services'
 import { getAuthToken } from '../utils/authStorage'
+import { compressSquareIcon } from '../utils/imageUtils'
 import VerifiedBadge from './VerifiedBadge'
 import {
   ADMIN_NAV_GROUPS,
-  INITIAL_CATEGORIES,
-  INITIAL_DISPUTES,
-  INITIAL_QUOTES,
-  INITIAL_REVIEWS,
   ROLE_MATRIX,
-  SRI_LANKA_LOCATIONS,
 } from './adminData'
 import './AdminDashboard.css'
 
@@ -95,6 +92,20 @@ function formatDateTime(iso) {
   }
 }
 
+function toColomboDateKey(iso) {
+  if (!iso) return ''
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Colombo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(iso))
+  } catch {
+    return ''
+  }
+}
+
 function getPageHeader(sectionId) {
   const map = {
     dashboard: { kicker: 'FIXLANKA ADMIN', title: '01. Dashboard' },
@@ -136,16 +147,24 @@ function AdminDashboard({ user, onLogout }) {
   const [selectedApp, setSelectedApp] = useState(null)
 
   // Interactive management states
-  const [categories, setCategories] = useState(INITIAL_CATEGORIES)
-  const [newSubInputs, setNewSubInputs] = useState({})
-  const [locations, setLocations] = useState(SRI_LANKA_LOCATIONS)
-  const [quotes, setQuotes] = useState(INITIAL_QUOTES)
-  const [reviews, setReviews] = useState(INITIAL_REVIEWS)
-  const [disputes, setDisputes] = useState(INITIAL_DISPUTES)
+  const [categories, setCategories] = useState(SERVICES)
+  const [newCatName, setNewCatName] = useState('')
+  const [newCatPhoto, setNewCatPhoto] = useState('')
+  const [addingCategory, setAddingCategory] = useState(false)
+  const [busyCategoryId, setBusyCategoryId] = useState(null)
+  const [locations, setLocations] = useState(buildDefaultLocationRows)
+  const [busyLocationKey, setBusyLocationKey] = useState(null)
+  const [requestSearch, setRequestSearch] = useState('')
+  const [requestDate, setRequestDate] = useState('')
+  const [bookingSearch, setBookingSearch] = useState('')
+  const [bookingDate, setBookingDate] = useState('')
+  const [logSearch, setLogSearch] = useState('')
+  const [logDate, setLogDate] = useState('')
+  const [reviews, setReviews] = useState([])
+  const [disputes, setDisputes] = useState([])
   const [notifDraft, setNotifDraft] = useState({ audience: 'All Users', title: '', message: '' })
-  const [sentNotifs, setSentNotifs] = useState([
-    { id: 1, audience: 'Pending Technicians', title: 'Complete NIC Verification', sentAt: 'Today, 09:00 AM' },
-  ])
+  const [sendingBroadcast, setSendingBroadcast] = useState(false)
+  const [sentNotifs, setSentNotifs] = useState([])
   const [systemSettings, setSystemSettings] = useState({
     platformName: 'FixLanka Marketplace',
     commissionRate: '10',
@@ -174,18 +193,28 @@ function AdminDashboard({ user, onLogout }) {
 
   const loadAllAdminData = useCallback(async () => {
     try {
-      const [ov, usr, apps, jobRows, logRows] = await Promise.all([
+      const [ov, usr, apps, jobRows, logRows, catRows, locRows, revRows, dspRows, bcastRows] = await Promise.all([
         apiFetch('/api/admin/overview'),
         apiFetch('/api/admin/users'),
         apiFetch('/api/admin/applications'),
         apiFetch('/api/admin/jobs'),
         apiFetch('/api/admin/logs'),
+        apiFetch('/api/admin/categories'),
+        apiFetch('/api/admin/locations'),
+        apiFetch('/api/admin/reviews'),
+        apiFetch('/api/admin/disputes'),
+        apiFetch('/api/admin/broadcasts'),
       ])
       setOverview(ov)
       setUsers(usr)
       setApplications(apps)
       setAdminJobs(Array.isArray(jobRows) ? jobRows : [])
       setLogs(logRows)
+      if (Array.isArray(catRows)) setCategories(normalizeBackendCategories(catRows))
+      if (Array.isArray(locRows) && locRows.length > 0) setLocations(locRows)
+      if (Array.isArray(revRows)) setReviews(revRows)
+      if (Array.isArray(dspRows)) setDisputes(dspRows)
+      if (Array.isArray(bcastRows)) setSentNotifs(bcastRows)
     } catch (err) {
       setNotice({ type: 'error', text: err.message })
     } finally {
@@ -201,14 +230,24 @@ function AdminDashboard({ user, onLogout }) {
       apiFetch('/api/admin/applications'),
       apiFetch('/api/admin/jobs'),
       apiFetch('/api/admin/logs'),
+      apiFetch('/api/admin/categories'),
+      apiFetch('/api/admin/locations'),
+      apiFetch('/api/admin/reviews'),
+      apiFetch('/api/admin/disputes'),
+      apiFetch('/api/admin/broadcasts'),
     ])
-      .then(([ov, usr, apps, jobRows, logRows]) => {
+      .then(([ov, usr, apps, jobRows, logRows, catRows, locRows, revRows, dspRows, bcastRows]) => {
         if (!active) return
         setOverview(ov)
         setUsers(usr)
         setApplications(apps)
         setAdminJobs(Array.isArray(jobRows) ? jobRows : [])
         setLogs(logRows)
+        if (Array.isArray(catRows)) setCategories(normalizeBackendCategories(catRows))
+        if (Array.isArray(locRows) && locRows.length > 0) setLocations(locRows)
+        if (Array.isArray(revRows)) setReviews(revRows)
+        if (Array.isArray(dspRows)) setDisputes(dspRows)
+        if (Array.isArray(bcastRows)) setSentNotifs(bcastRows)
       })
       .catch((err) => {
         if (active) setNotice({ type: 'error', text: err.message })
@@ -280,6 +319,147 @@ function AdminDashboard({ user, onLogout }) {
       await loadAllAdminData()
     } catch (err) {
       showNotice('error', err.message)
+    }
+  }
+
+  const handleNewCategoryPhoto = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (!file.type.startsWith('image/')) {
+      showNotice('error', 'Please upload a valid image file for the category icon.')
+      return
+    }
+    try {
+      const compressed = await compressSquareIcon(file, 320)
+      setNewCatPhoto(compressed)
+    } catch {
+      showNotice('error', 'Could not read the selected category photo.')
+    }
+  }
+
+  const handleAddCategory = async (e) => {
+    e.preventDefault()
+    const trimmed = newCatName.trim()
+    if (!trimmed) {
+      showNotice('error', 'Please enter a service category name.')
+      return
+    }
+    setAddingCategory(true)
+    try {
+      const created = await apiFetch('/api/admin/categories', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: trimmed,
+          iconData: newCatPhoto || null,
+          active: true,
+        }),
+      })
+      setCategories((prev) => [...prev, ...normalizeBackendCategories([created])])
+      setNewCatName('')
+      setNewCatPhoto('')
+      showNotice('success', `Added service category "${created.name}".`)
+      await loadAllAdminData()
+    } catch (err) {
+      showNotice('error', err.message)
+    } finally {
+      setAddingCategory(false)
+    }
+  }
+
+  const handleToggleCategoryVisibility = async (cat) => {
+    setBusyCategoryId(cat.id)
+    try {
+      const updated = await apiFetch(`/api/admin/categories/${cat.id}/visibility`, {
+        method: 'PATCH',
+        body: JSON.stringify({ active: !cat.active }),
+      })
+      setCategories((prev) =>
+        prev.map((c) => (c.id === cat.id ? normalizeBackendCategories([updated])[0] : c))
+      )
+      showNotice(
+        'success',
+        `${updated.name} is now ${updated.active ? 'visible to customers' : 'hidden from customers'}.`
+      )
+    } catch (err) {
+      showNotice('error', err.message)
+    } finally {
+      setBusyCategoryId(null)
+    }
+  }
+
+  const handleDeleteCategory = async (cat) => {
+    if (!window.confirm(`Delete category "${cat.name}" permanently?`)) return
+    setBusyCategoryId(cat.id)
+    try {
+      await apiFetch(`/api/admin/categories/${cat.id}`, { method: 'DELETE' })
+      setCategories((prev) => prev.filter((c) => c.id !== cat.id))
+      showNotice('success', `Deleted category "${cat.name}".`)
+      await loadAllAdminData()
+    } catch (err) {
+      showNotice('error', err.message)
+    } finally {
+      setBusyCategoryId(null)
+    }
+  }
+
+  const categoryIconByName = useMemo(() => {
+    const map = { ...SERVICE_ICON_MAP }
+    categories.forEach((c) => {
+      if (c.icon) map[c.name] = c.icon
+    })
+    return map
+  }, [categories])
+
+  const locationGroups = useMemo(() => groupLocationsByProvince(locations), [locations])
+  const activeDistrictCount = useMemo(
+    () => locations.filter((l) => l.active).length,
+    [locations]
+  )
+  const activeProvinceCount = useMemo(
+    () => locationGroups.filter((g) => g.active).length,
+    [locationGroups]
+  )
+
+  const handleSetDistrictActive = async (distItem, nextActive) => {
+    if (!distItem || typeof distItem.id !== 'number' || distItem.active === nextActive) return
+    const key = `dist-${distItem.id}`
+    setBusyLocationKey(key)
+    try {
+      const updated = await apiFetch(`/api/admin/locations/district/${distItem.id}/visibility`, {
+        method: 'PATCH',
+        body: JSON.stringify({ active: nextActive }),
+      })
+      setLocations((prev) => prev.map((row) => (row.id === updated.id ? updated : row)))
+      showNotice(
+        'success',
+        `${updated.district} district ${updated.active ? 'activated' : 'deactivated'}.`
+      )
+    } catch (err) {
+      showNotice('error', err.message)
+    } finally {
+      setBusyLocationKey(null)
+    }
+  }
+
+  const handleSetProvinceActive = async (locGroup, nextActive) => {
+    const key = `prov-${locGroup.province}`
+    setBusyLocationKey(key)
+    try {
+      const updatedRows = await apiFetch('/api/admin/locations/province/visibility', {
+        method: 'PATCH',
+        body: JSON.stringify({ province: locGroup.province, active: nextActive }),
+      })
+      const byId = new Map(updatedRows.map((r) => [r.id, r]))
+      setLocations((prev) => prev.map((row) => byId.get(row.id) || row))
+      showNotice(
+        'success',
+        `${locGroup.province} Province ${nextActive ? 'activated' : 'deactivated'}.`
+      )
+    } catch (err) {
+      showNotice('error', err.message)
+    } finally {
+      setBusyLocationKey(null)
     }
   }
 
@@ -375,7 +555,80 @@ function AdminDashboard({ user, onLogout }) {
     })
   }, [adminJobs, q])
 
+  const filteredRequests = useMemo(() => {
+    const rq = requestSearch.trim().toLowerCase()
+    return filteredAdminJobs.filter((job) => {
+      if (requestDate && toColomboDateKey(job.createdAt) !== requestDate) return false
+      if (!rq) return true
+      return (
+        `#${job.id}`.includes(rq) ||
+        String(job.id).includes(rq) ||
+        job.title?.toLowerCase().includes(rq) ||
+        job.customerName?.toLowerCase().includes(rq) ||
+        job.customerEmail?.toLowerCase().includes(rq) ||
+        job.customerPhone?.toLowerCase().includes(rq) ||
+        job.targetTechnicianName?.toLowerCase().includes(rq) ||
+        job.technicianName?.toLowerCase().includes(rq) ||
+        job.category?.toLowerCase().includes(rq) ||
+        job.district?.toLowerCase().includes(rq) ||
+        job.town?.toLowerCase().includes(rq) ||
+        job.status?.toLowerCase().includes(rq)
+      )
+    })
+  }, [filteredAdminJobs, requestSearch, requestDate])
+
+  const filteredBookings = useMemo(() => {
+    const bq = bookingSearch.trim().toLowerCase()
+    return filteredAdminJobs.filter((job) => {
+      if (!job.targetTechnicianName && !job.technicianName) return false
+      if (bookingDate && toColomboDateKey(job.acceptedAt || job.createdAt) !== bookingDate) {
+        return false
+      }
+      if (!bq) return true
+      return (
+        `bk-${job.id}`.includes(bq) ||
+        String(job.id).includes(bq) ||
+        job.customerName?.toLowerCase().includes(bq) ||
+        job.customerEmail?.toLowerCase().includes(bq) ||
+        job.customerPhone?.toLowerCase().includes(bq) ||
+        job.targetTechnicianName?.toLowerCase().includes(bq) ||
+        job.targetTechnicianEmail?.toLowerCase().includes(bq) ||
+        job.technicianName?.toLowerCase().includes(bq) ||
+        job.category?.toLowerCase().includes(bq) ||
+        job.district?.toLowerCase().includes(bq) ||
+        job.town?.toLowerCase().includes(bq) ||
+        job.status?.toLowerCase().includes(bq)
+      )
+    })
+  }, [filteredAdminJobs, bookingSearch, bookingDate])
+
+  const filteredLogs = useMemo(() => {
+    const lq = logSearch.trim().toLowerCase()
+    return logs.filter((entry) => {
+      if (logDate && toColomboDateKey(entry.createdAt) !== logDate) return false
+      if (q && !lq) {
+        return (
+          entry.actorEmail?.toLowerCase().includes(q) ||
+          entry.action?.toLowerCase().includes(q) ||
+          entry.targetSummary?.toLowerCase().includes(q) ||
+          entry.details?.toLowerCase().includes(q)
+        )
+      }
+      if (!lq) return true
+      return (
+        entry.actorEmail?.toLowerCase().includes(lq) ||
+        entry.action?.toLowerCase().includes(lq) ||
+        entry.targetSummary?.toLowerCase().includes(lq) ||
+        entry.details?.toLowerCase().includes(lq)
+      )
+    })
+  }, [logs, logSearch, logDate, q])
+
+  const isLogsFiltered = Boolean(logDate || logSearch.trim() || q)
+  const visibleLogs = isLogsFiltered ? filteredLogs : filteredLogs.slice(0, 10)
+
   const pendingCount = overview?.pendingApplications ?? 0
+
   const headerInfo = getPageHeader(activePage)
   const currentNavSection = ADMIN_NAV_GROUPS.find((g) => g.id === activePage)
 
@@ -597,7 +850,9 @@ function AdminDashboard({ user, onLogout }) {
                     <span className="admin-status navy">Sri Lanka</span>
                   </div>
                   <div className="admin-kpi-value">{categories.filter((c) => c.active).length}</div>
-                  <div className="admin-kpi-sub">Across {locations.filter((l) => l.active).length} Provinces</div>
+                  <div className="admin-kpi-sub">
+                    Across {activeProvinceCount} Provinces &bull; {activeDistrictCount}/{locations.length} Districts
+                  </div>
                 </div>
               </div>
 
@@ -615,29 +870,37 @@ function AdminDashboard({ user, onLogout }) {
                 </div>
 
                 <div className="admin-cat-icons-grid">
-                  {SERVICES.map((service) => {
-                    const count = approvedTechCountsByCategory[service.name] || 0
-                    return (
-                      <button
-                        key={service.id}
-                        type="button"
-                        className={`admin-cat-icon-card ${count > 0 ? 'has-techs' : ''}`}
-                        onClick={() => {
-                          setTechCategoryFilter(service.name)
-                          navigateTo('people', 'sub-technicians')
-                        }}
-                        title={`View ${service.name} technicians`}
-                      >
-                        <div className="admin-cat-icon-box">
-                          <img src={service.icon} alt={service.name} />
-                        </div>
-                        <span className="admin-cat-icon-name">{service.name}</span>
-                        <span className={`admin-cat-count-pill ${count > 0 ? 'active' : ''}`}>
-                          {count} {count === 1 ? 'Technician' : 'Technicians'}
-                        </span>
-                      </button>
-                    )
-                  })}
+                  {categories
+                    .filter((c) => c.active)
+                    .map((service) => {
+                      const count = approvedTechCountsByCategory[service.name] || 0
+                      return (
+                        <button
+                          key={service.id}
+                          type="button"
+                          className={`admin-cat-icon-card ${count > 0 ? 'has-techs' : ''}`}
+                          onClick={() => {
+                            setTechCategoryFilter(service.name)
+                            navigateTo('people', 'sub-technicians')
+                          }}
+                          title={`View ${service.name} technicians`}
+                        >
+                          <div className="admin-cat-icon-box">
+                            {service.icon ? (
+                              <img src={service.icon} alt={service.name} />
+                            ) : (
+                              <span className="admin-cat-fallback-letter">
+                                {service.name.charAt(0).toUpperCase()}
+                              </span>
+                            )}
+                          </div>
+                          <span className="admin-cat-icon-name">{service.name}</span>
+                          <span className={`admin-cat-count-pill ${count > 0 ? 'active' : ''}`}>
+                            {count} {count === 1 ? 'Technician' : 'Technicians'}
+                          </span>
+                        </button>
+                      )
+                    })}
                 </div>
               </section>
 
@@ -811,7 +1074,7 @@ function AdminDashboard({ user, onLogout }) {
                       ) : (
                         filteredAdminJobs.map((job) => {
                           const hiredTechName = job.technicianName || job.targetTechnicianName
-                          const catIcon = SERVICE_ICON_MAP[job.category]
+                          const catIcon = categoryIconByName[job.category]
                           return (
                             <tr key={job.id}>
                               <td>
@@ -962,6 +1225,8 @@ function AdminDashboard({ user, onLogout }) {
                   </tbody>
                 </table>
               </div>
+
+
             </section>
           )}
 
@@ -1045,6 +1310,8 @@ function AdminDashboard({ user, onLogout }) {
                   </tbody>
                 </table>
               </div>
+
+
             </section>
           )}
 
@@ -1137,6 +1404,8 @@ function AdminDashboard({ user, onLogout }) {
                   </tbody>
                 </table>
               </div>
+
+
             </section>
           )}
 
@@ -1145,66 +1414,132 @@ function AdminDashboard({ user, onLogout }) {
             <section id="sub-categories" className="admin-card admin-anchor-section">
               <div className="admin-card-head">
                 <div>
-                  <h2>Service Categories &amp; Subcategories ({categories.length})</h2>
-                  <p>Toggle category availability and add specialized sub-services</p>
+                  <h2>Service Categories ({categories.length})</h2>
+                  <p>Add categories with custom icons, hide or unhide from customers, or delete categories</p>
                 </div>
+                <span className="admin-status green">
+                  {categories.filter((c) => c.active).length} Visible / {categories.filter((c) => !c.active).length} Hidden
+                </span>
               </div>
-              <div className="admin-card-grid">
-                {categories.map((cat) => (
-                  <div key={cat.id} className="admin-mini-card">
-                    <div className="admin-card-head">
-                      <strong>{cat.name}</strong>
+
+              <form className="admin-cat-add-bar" onSubmit={handleAddCategory}>
+                <label className="admin-cat-upload-box" title="Upload category icon photo">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={handleNewCategoryPhoto}
+                  />
+                  {newCatPhoto ? (
+                    <img src={newCatPhoto} alt="New category preview" className="admin-cat-upload-preview" />
+                  ) : (
+                    <div className="admin-cat-upload-placeholder">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="3" width="18" height="18" rx="4" />
+                        <circle cx="8.5" cy="8.5" r="1.5" />
+                        <polyline points="21 15 16 10 5 21" />
+                      </svg>
+                      <span>Photo</span>
+                    </div>
+                  )}
+                </label>
+
+                <div className="admin-cat-add-fields">
+                  <input
+                    type="text"
+                    className="admin-select admin-cat-name-input"
+                    placeholder="Add new category (e.g., Solar Panel Repair)..."
+                    value={newCatName}
+                    onChange={(e) => setNewCatName(e.target.value)}
+                    maxLength={100}
+                  />
+                  <div className="admin-action-row">
+                    {newCatPhoto && (
                       <button
                         type="button"
-                        className={`admin-status ${cat.active ? 'green' : 'red'}`}
-                        style={{ border: 'none', cursor: 'pointer' }}
-                        onClick={() => {
-                          setCategories((prev) =>
-                            prev.map((c) => (c.id === cat.id ? { ...c, active: !c.active } : c))
-                          )
-                          recordAdminLog('TOGGLE_CATEGORY', cat.name, `Set active = ${!cat.active}`)
-                        }}
+                        className="admin-btn-ghost"
+                        onClick={() => setNewCatPhoto('')}
                       >
-                        {cat.active ? 'Active' : 'Disabled'}
+                        Remove Photo
                       </button>
-                    </div>
-                    <div className="admin-tag-wrap">
-                      {cat.subs.map((sub) => (
-                        <span key={sub} className="admin-tag">
-                          {sub}
-                        </span>
-                      ))}
-                    </div>
-                    <div className="admin-action-row">
-                      <input
-                        className="admin-select"
-                        style={{ flex: 1 }}
-                        placeholder="Add subcategory..."
-                        value={newSubInputs[cat.id] || ''}
-                        onChange={(e) =>
-                          setNewSubInputs((prev) => ({ ...prev, [cat.id]: e.target.value }))
-                        }
-                      />
-                      <button
-                        type="button"
-                        className="admin-btn-primary"
-                        onClick={() => {
-                          const val = (newSubInputs[cat.id] || '').trim()
-                          if (!val) return
-                          setCategories((prev) =>
-                            prev.map((c) =>
-                              c.id === cat.id ? { ...c, subs: [...c.subs, val] } : c
-                            )
-                          )
-                          setNewSubInputs((prev) => ({ ...prev, [cat.id]: '' }))
-                          recordAdminLog('ADD_SUBCATEGORY', `${cat.name} -> ${val}`, 'Added subcategory')
-                        }}
-                      >
-                        Add
-                      </button>
-                    </div>
+                    )}
+                    <button
+                      type="submit"
+                      className="admin-btn-primary"
+                      disabled={addingCategory || !newCatName.trim()}
+                    >
+                      {addingCategory ? 'Adding...' : 'Add Category'}
+                    </button>
                   </div>
-                ))}
+                </div>
+              </form>
+
+              <div className="admin-cat-manage-grid">
+                {categories.map((cat) => {
+                  const isBusy = busyCategoryId === cat.id
+                  return (
+                    <div
+                      key={cat.id}
+                      className={`admin-cat-manage-card ${cat.active ? '' : 'is-hidden'}`}
+                    >
+                      <div className="admin-cat-manage-top">
+                        <span className={`admin-cat-state-dot ${cat.active ? 'visible' : 'hidden'}`}>
+                          {cat.active ? 'Visible' : 'Hidden'}
+                        </span>
+                        <div className="admin-cat-icon-actions">
+                          <button
+                            type="button"
+                            className={`admin-cat-mini-icon ${cat.active ? '' : 'is-off'}`}
+                            disabled={isBusy}
+                            onClick={() => handleToggleCategoryVisibility(cat)}
+                            title={cat.active ? 'Hide category' : 'Show category'}
+                            aria-label={cat.active ? `Hide ${cat.name}` : `Show ${cat.name}`}
+                          >
+                            {cat.active ? (
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                <circle cx="12" cy="12" r="3" />
+                              </svg>
+                            ) : (
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                                <line x1="1" y1="1" x2="23" y2="23" />
+                              </svg>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-cat-mini-icon danger"
+                            disabled={isBusy}
+                            onClick={() => handleDeleteCategory(cat)}
+                            title="Delete category"
+                            aria-label={`Delete ${cat.name}`}
+                          >
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <polyline points="3 6 5 6 21 6" />
+                              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                              <path d="M10 11v6M14 11v6" />
+                              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                            </svg>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="admin-cat-manage-tile">
+                        {cat.icon ? (
+                          <img src={cat.icon} alt={cat.name} />
+                        ) : (
+                          <span className="admin-cat-fallback-letter">
+                            {cat.name.charAt(0).toUpperCase()}
+                          </span>
+                        )}
+                      </div>
+
+                      <strong className="admin-cat-manage-title">{cat.name}</strong>
+                    </div>
+                  )
+                })}
               </div>
             </section>
           )}
@@ -1214,44 +1549,83 @@ function AdminDashboard({ user, onLogout }) {
             <section id="sub-locations" className="admin-card admin-anchor-section">
               <div className="admin-card-head">
                 <div>
-                  <h2>Sri Lanka Service Locations (9 Provinces / 25 Districts)</h2>
-                  <p>Enable or pause coverage zones across the island</p>
+                  <h2>Sri Lanka Service Locations ({locationGroups.length} Provinces / {locations.length} Districts)</h2>
+                  <p>Click any province status or district pill to activate or deactivate service coverage</p>
                 </div>
+                <span className="admin-status green">
+                  {activeDistrictCount} Active / {locations.length - activeDistrictCount} Deactive Districts
+                </span>
               </div>
               <div className="admin-card-grid">
-                {locations.map((loc) => (
-                  <div key={loc.province} className="admin-mini-card">
-                    <div className="admin-card-head">
-                      <strong>{loc.province} Province</strong>
-                      <button
-                        type="button"
-                        className={`admin-status ${loc.active ? 'green' : 'red'}`}
-                        style={{ border: 'none', cursor: 'pointer' }}
-                        onClick={() => {
-                          setLocations((prev) =>
-                            prev.map((l) =>
-                              l.province === loc.province ? { ...l, active: !l.active } : l
-                            )
+                {locationGroups.map((loc) => {
+                  const provBusy = busyLocationKey === `prov-${loc.province}`
+                  const allActive = loc.activeCount === loc.totalCount
+                  const allDeactive = loc.activeCount === 0
+                  return (
+                    <div key={loc.province} className="admin-mini-card">
+                      <div className="admin-card-head">
+                        <div>
+                          <strong>{loc.province} Province</strong>
+                          <span className="admin-loc-subcount">
+                            {loc.activeCount}/{loc.totalCount} active
+                          </span>
+                        </div>
+                        <div className="admin-loc-btn-pair">
+                          <button
+                            type="button"
+                            className={`admin-loc-seg-btn ${allActive ? 'on-active' : ''}`}
+                            disabled={provBusy || allActive}
+                            onClick={() => handleSetProvinceActive(loc, true)}
+                          >
+                            Active
+                          </button>
+                          <button
+                            type="button"
+                            className={`admin-loc-seg-btn ${allDeactive ? 'on-deactive' : ''}`}
+                            disabled={provBusy || allDeactive}
+                            onClick={() => handleSetProvinceActive(loc, false)}
+                          >
+                            Deactive
+                          </button>
+                        </div>
+                      </div>
+                      <div className="admin-dist-list">
+                        {loc.districts.map((d) => {
+                          const distBusy = busyLocationKey === `dist-${d.id}`
+                          return (
+                            <div
+                              key={d.id}
+                              className={`admin-dist-row ${d.active ? 'active' : 'inactive'}`}
+                            >
+                              <span className="admin-dist-label">
+                                <span className={`admin-dist-dot ${d.active ? 'on' : 'off'}`} />
+                                <span>{d.district}</span>
+                              </span>
+                              <div className="admin-loc-btn-pair">
+                                <button
+                                  type="button"
+                                  disabled={distBusy || provBusy || d.active}
+                                  className={`admin-loc-seg-btn ${d.active ? 'on-active' : ''}`}
+                                  onClick={() => handleSetDistrictActive(d, true)}
+                                >
+                                  Active
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={distBusy || provBusy || !d.active}
+                                  className={`admin-loc-seg-btn ${!d.active ? 'on-deactive' : ''}`}
+                                  onClick={() => handleSetDistrictActive(d, false)}
+                                >
+                                  Deactive
+                                </button>
+                              </div>
+                            </div>
                           )
-                          recordAdminLog(
-                            'TOGGLE_PROVINCE',
-                            loc.province,
-                            `Set coverage = ${!loc.active}`
-                          )
-                        }}
-                      >
-                        {loc.active ? 'Active' : 'Paused'}
-                      </button>
+                        })}
+                      </div>
                     </div>
-                    <div className="admin-tag-wrap">
-                      {loc.districts.map((d) => (
-                        <span key={d} className="admin-tag">
-                          {d}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             </section>
           )}
@@ -1261,12 +1635,45 @@ function AdminDashboard({ user, onLogout }) {
             <section id="sub-requests" className="admin-card admin-anchor-section">
               <div className="admin-card-head">
                 <div>
-                  <h2>Service Requests &amp; Customer Picks ({filteredAdminJobs.length})</h2>
+                  <h2>Service Requests &amp; Customer Picks ({filteredRequests.length})</h2>
                   <p>Live customer job requests and direct technician hires from PostgreSQL</p>
                 </div>
                 <button type="button" className="admin-btn-ghost" onClick={loadAllAdminData}>
                   Refresh Live Records
                 </button>
+              </div>
+              <div className="admin-inline-filters">
+                <div className="admin-inline-search">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7" />
+                    <line x1="16.5" y1="16.5" x2="21" y2="21" />
+                  </svg>
+                  <input
+                    type="search"
+                    placeholder="Search request, customer, technician, category..."
+                    value={requestSearch}
+                    onChange={(e) => setRequestSearch(e.target.value)}
+                  />
+                </div>
+                <input
+                  type="date"
+                  className="admin-select admin-date-filter"
+                  value={requestDate}
+                  onChange={(e) => setRequestDate(e.target.value)}
+                  aria-label="Filter service requests by date"
+                />
+                {(requestSearch || requestDate) && (
+                  <button
+                    type="button"
+                    className="admin-btn-ghost"
+                    onClick={() => {
+                      setRequestSearch('')
+                      setRequestDate('')
+                    }}
+                  >
+                    Clear
+                  </button>
+                )}
               </div>
               <div className="admin-table-wrap">
                 <table className="admin-table">
@@ -1281,15 +1688,17 @@ function AdminDashboard({ user, onLogout }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredAdminJobs.length === 0 ? (
+                    {filteredRequests.length === 0 ? (
                       <tr>
                         <td colSpan="6" className="admin-empty">
-                          No live customer service requests recorded yet.
+                          {requestSearch || requestDate
+                            ? 'No service requests match the current search or date filter.'
+                            : 'No live customer service requests recorded yet.'}
                         </td>
                       </tr>
                     ) : (
-                      filteredAdminJobs.map((job) => {
-                        const catIcon = SERVICE_ICON_MAP[job.category]
+                      filteredRequests.map((job) => {
+                        const catIcon = categoryIconByName[job.category]
                         const techDisplay = job.technicianName || job.targetTechnicianName
                         return (
                           <tr key={job.id}>
@@ -1335,60 +1744,8 @@ function AdminDashboard({ user, onLogout }) {
                   </tbody>
                 </table>
               </div>
-            </section>
-          )}
 
-          {/* 04. MARKETPLACE OPERATIONS - QUOTES */}
-          {activePage === 'marketplace' && (
-            <section id="sub-quotes" className="admin-card admin-anchor-section">
-              <div className="admin-card-head">
-                <div>
-                  <h2>Quotes Management ({quotes.length})</h2>
-                  <p>Review technician price estimates sent to customers</p>
-                </div>
-              </div>
-              <div className="admin-table-wrap">
-                <table className="admin-table">
-                  <thead>
-                    <tr>
-                      <th>Quote ID</th>
-                      <th>Request</th>
-                      <th>Technician</th>
-                      <th>Estimate</th>
-                      <th>ETA</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {quotes.map((qt) => (
-                      <tr key={qt.id}>
-                        <td><strong>{qt.id}</strong></td>
-                        <td>{qt.requestId}</td>
-                        <td>{qt.technician}</td>
-                        <td>{qt.amount}</td>
-                        <td>{qt.eta}</td>
-                        <td>
-                          <select
-                            className="admin-select"
-                            value={qt.status}
-                            onChange={(e) =>
-                              setQuotes((prev) =>
-                                prev.map((x) =>
-                                  x.id === qt.id ? { ...x, status: e.target.value } : x
-                                )
-                              )
-                            }
-                          >
-                            <option value="Pending">Pending</option>
-                            <option value="Accepted">Accepted</option>
-                            <option value="Flagged">Flagged</option>
-                          </select>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+
             </section>
           )}
 
@@ -1397,9 +1754,42 @@ function AdminDashboard({ user, onLogout }) {
             <section id="sub-bookings" className="admin-card admin-anchor-section">
               <div className="admin-card-head">
                 <div>
-                  <h2>Booking Management ({filteredAdminJobs.filter((j) => j.targetTechnicianName || j.technicianName).length})</h2>
+                  <h2>Booking Management ({filteredBookings.length})</h2>
                   <p>Track direct technician hires, customer pickups, and job completions</p>
                 </div>
+              </div>
+              <div className="admin-inline-filters">
+                <div className="admin-inline-search">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7" />
+                    <line x1="16.5" y1="16.5" x2="21" y2="21" />
+                  </svg>
+                  <input
+                    type="search"
+                    placeholder="Search booking, customer, technician, district..."
+                    value={bookingSearch}
+                    onChange={(e) => setBookingSearch(e.target.value)}
+                  />
+                </div>
+                <input
+                  type="date"
+                  className="admin-select admin-date-filter"
+                  value={bookingDate}
+                  onChange={(e) => setBookingDate(e.target.value)}
+                  aria-label="Filter bookings by date"
+                />
+                {(bookingSearch || bookingDate) && (
+                  <button
+                    type="button"
+                    className="admin-btn-ghost"
+                    onClick={() => {
+                      setBookingSearch('')
+                      setBookingDate('')
+                    }}
+                  >
+                    Clear
+                  </button>
+                )}
               </div>
               <div className="admin-table-wrap">
                 <table className="admin-table">
@@ -1414,16 +1804,16 @@ function AdminDashboard({ user, onLogout }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredAdminJobs.filter((j) => j.targetTechnicianName || j.technicianName).length === 0 ? (
+                    {filteredBookings.length === 0 ? (
                       <tr>
                         <td colSpan="6" className="admin-empty">
-                          No technician hire bookings recorded yet.
+                          {bookingSearch || bookingDate
+                            ? 'No bookings match the current search or date filter.'
+                            : 'No technician hire bookings recorded yet.'}
                         </td>
                       </tr>
                     ) : (
-                      filteredAdminJobs
-                        .filter((j) => j.targetTechnicianName || j.technicianName)
-                        .map((job) => (
+                      filteredBookings.map((job) => (
                           <tr key={`bk-${job.id}`}>
                             <td>
                               <span className="admin-cell-main">BK-{job.id}</span>
@@ -1456,6 +1846,8 @@ function AdminDashboard({ user, onLogout }) {
                   </tbody>
                 </table>
               </div>
+
+
             </section>
           )}
 
@@ -1480,38 +1872,49 @@ function AdminDashboard({ user, onLogout }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {reviews.map((rv) => (
-                      <tr key={rv.id}>
-                        <td>{rv.customer}</td>
-                        <td>{rv.technician}</td>
-                        <td>{'★'.repeat(rv.rating)}{'☆'.repeat(5 - rv.rating)}</td>
-                        <td>{rv.comment}</td>
-                        <td>
-                          <button
-                            type="button"
-                            className={`admin-status ${rv.status === 'Published' ? 'green' : 'red'}`}
-                            style={{ border: 'none', cursor: 'pointer' }}
-                            onClick={() =>
-                              setReviews((prev) =>
-                                prev.map((item) =>
-                                  item.id === rv.id
-                                    ? {
-                                        ...item,
-                                        status: item.status === 'Published' ? 'Flagged' : 'Published',
-                                      }
-                                    : item
-                                )
-                              )
-                            }
-                          >
-                            {rv.status}
-                          </button>
+                    {reviews.length === 0 ? (
+                      <tr>
+                        <td colSpan="5" className="admin-empty">
+                          No customer reviews submitted yet. Reviews appear here when customers rate completed jobs.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      reviews.map((rv) => (
+                        <tr key={rv.id}>
+                          <td>{rv.customerName}</td>
+                          <td>{rv.technicianName}</td>
+                          <td>{'★'.repeat(rv.rating)}{'☆'.repeat(5 - rv.rating)}</td>
+                          <td>{rv.comment || '—'}</td>
+                          <td>
+                            <button
+                              type="button"
+                              className={`admin-status ${rv.status === 'Published' ? 'green' : 'red'}`}
+                              style={{ border: 'none', cursor: 'pointer' }}
+                              onClick={async () => {
+                                const nextStatus = rv.status === 'Published' ? 'Flagged' : 'Published'
+                                try {
+                                  const updated = await apiFetch(`/api/admin/reviews/${rv.id}/status`, {
+                                    method: 'PATCH',
+                                    body: JSON.stringify({ status: nextStatus }),
+                                  })
+                                  setReviews((prev) =>
+                                    prev.map((item) => (item.id === rv.id ? updated : item))
+                                  )
+                                } catch (err) {
+                                  showNotice('error', err.message)
+                                }
+                              }}
+                            >
+                              {rv.status}
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
+
             </section>
           )}
 
@@ -1536,44 +1939,73 @@ function AdminDashboard({ user, onLogout }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {disputes.map((dsp) => (
-                      <tr key={dsp.id}>
-                        <td>
-                          <span className="admin-cell-main">{dsp.id}</span>
-                          <span className="admin-cell-sub">{dsp.bookingId}</span>
-                        </td>
-                        <td>
-                          <span className="admin-cell-main">{dsp.customer}</span>
-                          <span className="admin-cell-sub">vs {dsp.technician}</span>
-                        </td>
-                        <td>{dsp.issue}</td>
-                        <td>
-                          <span className={`admin-status ${dsp.severity === 'Medium' ? 'amber' : 'blue'}`}>
-                            {dsp.severity}
-                          </span>
-                        </td>
-                        <td>
-                          <select
-                            className="admin-select"
-                            value={dsp.status}
-                            onChange={(e) => {
-                              const next = e.target.value
-                              setDisputes((prev) =>
-                                prev.map((d) => (d.id === dsp.id ? { ...d, status: next } : d))
-                              )
-                              recordAdminLog('DISPUTE_UPDATE', dsp.id, `Updated dispute status to ${next}`)
-                            }}
-                          >
-                            <option value="Open">Open</option>
-                            <option value="Under Review">Under Review</option>
-                            <option value="Resolved">Resolved</option>
-                          </select>
+                    {disputes.length === 0 ? (
+                      <tr>
+                        <td colSpan="5" className="admin-empty">
+                          No complaints or disputes submitted yet. Reports submitted via Account &rarr; Help &amp; Support appear here.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      disputes.map((dsp) => (
+                        <tr key={dsp.id}>
+                          <td>
+                            <span className="admin-cell-main">{dsp.code}</span>
+                            <span className="admin-cell-sub">{dsp.category || 'General'}</span>
+                          </td>
+                          <td>
+                            <span className="admin-cell-main">{dsp.customerName}</span>
+                            <span className="admin-cell-sub">vs {dsp.technicianName}</span>
+                          </td>
+                          <td>{dsp.issueSummary}</td>
+                          <td>
+                            <span
+                              className={`admin-status ${
+                                dsp.severity === 'High'
+                                  ? 'red'
+                                  : dsp.severity === 'Medium'
+                                    ? 'amber'
+                                    : 'blue'
+                              }`}
+                            >
+                              {dsp.severity}
+                            </span>
+                          </td>
+                          <td>
+                            <select
+                              className="admin-select"
+                              value={dsp.status}
+                              onChange={async (e) => {
+                                const next = e.target.value
+                                try {
+                                  const updated = await apiFetch(
+                                    `/api/admin/disputes/${dsp.id}/resolution`,
+                                    {
+                                      method: 'PATCH',
+                                      body: JSON.stringify({ status: next }),
+                                    }
+                                  )
+                                  setDisputes((prev) =>
+                                    prev.map((d) => (d.id === dsp.id ? updated : d))
+                                  )
+                                  showNotice('success', `Updated ${dsp.code} resolution to ${next}.`)
+                                } catch (err) {
+                                  showNotice('error', err.message)
+                                }
+                              }}
+                            >
+                              <option value="Open">Open</option>
+                              <option value="Under Review">Under Review</option>
+                              <option value="Resolved">Resolved</option>
+                            </select>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
+
+
             </section>
           )}
 
@@ -1589,19 +2021,33 @@ function AdminDashboard({ user, onLogout }) {
                 </div>
                 <form
                   className="admin-form-grid"
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault()
-                    if (!notifDraft.title.trim() || !notifDraft.message.trim()) return
-                    const entry = {
-                      id: Date.now(),
-                      audience: notifDraft.audience,
-                      title: notifDraft.title.trim(),
-                      sentAt: 'Just now',
+                    const title = notifDraft.title.trim()
+                    const message = notifDraft.message.trim()
+                    if (!title || !message || sendingBroadcast) return
+                    setSendingBroadcast(true)
+                    try {
+                      const saved = await apiFetch('/api/admin/broadcasts', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          audience: notifDraft.audience,
+                          title,
+                          message,
+                        }),
+                      })
+                      setSentNotifs((prev) => [saved, ...prev])
+                      setNotifDraft({ audience: notifDraft.audience, title: '', message: '' })
+                      showNotice(
+                        'success',
+                        `Broadcast sent to ${saved.recipientCount} recipient${saved.recipientCount === 1 ? '' : 's'} (${saved.audience}).`
+                      )
+                      await loadAllAdminData()
+                    } catch (err) {
+                      showNotice('error', err.message)
+                    } finally {
+                      setSendingBroadcast(false)
                     }
-                    setSentNotifs((prev) => [entry, ...prev])
-                    recordAdminLog('SEND_NOTIFICATION', notifDraft.audience, notifDraft.title.trim())
-                    setNotifDraft({ audience: 'All Users', title: '', message: '' })
-                    showNotice('success', 'Broadcast notification queued and logged.')
                   }}
                 >
                   <div className="admin-field full">
@@ -1622,6 +2068,8 @@ function AdminDashboard({ user, onLogout }) {
                       placeholder="e.g., New Monsoon Safety Checklist"
                       value={notifDraft.title}
                       onChange={(e) => setNotifDraft((p) => ({ ...p, title: e.target.value }))}
+                      maxLength={180}
+                      required
                     />
                   </div>
                   <div className="admin-field full">
@@ -1631,11 +2079,17 @@ function AdminDashboard({ user, onLogout }) {
                       placeholder="Write notification message..."
                       value={notifDraft.message}
                       onChange={(e) => setNotifDraft((p) => ({ ...p, message: e.target.value }))}
+                      maxLength={1500}
+                      required
                     />
                   </div>
                   <div className="admin-field full">
-                    <button type="submit" className="admin-btn-primary">
-                      Send Broadcast
+                    <button
+                      type="submit"
+                      className="admin-btn-primary"
+                      disabled={sendingBroadcast || !notifDraft.title.trim() || !notifDraft.message.trim()}
+                    >
+                      {sendingBroadcast ? 'Sending...' : 'Send Broadcast'}
                     </button>
                   </div>
                 </form>
@@ -1644,19 +2098,47 @@ function AdminDashboard({ user, onLogout }) {
               <section className="admin-card">
                 <div className="admin-card-head">
                   <div>
-                    <h2>Sent Notifications</h2>
-                    <p>Recent platform alerts</p>
+                    <h2>Sent Notifications ({sentNotifs.length})</h2>
+                    <p>Recent platform alerts stored in PostgreSQL</p>
                   </div>
                 </div>
                 <div className="admin-bar-list">
-                  {sentNotifs.map((n) => (
-                    <div key={n.id} className="admin-mini-card">
-                      <strong>{n.title}</strong>
-                      <span className="admin-cell-sub">
-                        {n.audience} • {n.sentAt}
-                      </span>
-                    </div>
-                  ))}
+                  {sentNotifs.length === 0 ? (
+                    <p className="admin-empty">No broadcast notifications sent yet.</p>
+                  ) : (
+                    sentNotifs.map((n) => (
+                      <div key={n.id} className="admin-mini-card">
+                        <div className="admin-card-head">
+                          <strong>{n.title}</strong>
+                          <button
+                            type="button"
+                            className="admin-btn-reject"
+                            onClick={async () => {
+                              try {
+                                await apiFetch(`/api/admin/broadcasts/${n.id}`, {
+                                  method: 'DELETE',
+                                })
+                                setSentNotifs((prev) => prev.filter((item) => item.id !== n.id))
+                                showNotice('success', `Deleted broadcast "${n.title}".`)
+                              } catch (err) {
+                                showNotice('error', err.message)
+                              }
+                            }}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                        {n.message && (
+                          <p style={{ margin: '4px 0', fontSize: 13, color: '#334155', lineHeight: 1.45 }}>
+                            {n.message}
+                          </p>
+                        )}
+                        <span className="admin-cell-sub">
+                          {n.audience} &bull; {n.recipientCount ?? 0} recipient{n.recipientCount === 1 ? '' : 's'} &bull; {formatDateTime(n.createdAt)}
+                        </span>
+                      </div>
+                    ))
+                  )}
                 </div>
               </section>
             </div>
@@ -1704,29 +2186,37 @@ function AdminDashboard({ user, onLogout }) {
                 </div>
 
                 <div className="admin-cat-icons-grid">
-                  {SERVICES.map((service) => {
-                    const count = approvedTechCountsByCategory[service.name] || 0
-                    return (
-                      <button
-                        key={service.id}
-                        type="button"
-                        className={`admin-cat-icon-card ${count > 0 ? 'has-techs' : ''}`}
-                        onClick={() => {
-                          setTechCategoryFilter(service.name)
-                          navigateTo('people', 'sub-technicians')
-                        }}
-                        title={`View ${service.name} technicians`}
-                      >
-                        <div className="admin-cat-icon-box">
-                          <img src={service.icon} alt={service.name} />
-                        </div>
-                        <span className="admin-cat-icon-name">{service.name}</span>
-                        <span className={`admin-cat-count-pill ${count > 0 ? 'active' : ''}`}>
-                          {count} {count === 1 ? 'Technician' : 'Technicians'}
-                        </span>
-                      </button>
-                    )
-                  })}
+                  {categories
+                    .filter((c) => c.active)
+                    .map((service) => {
+                      const count = approvedTechCountsByCategory[service.name] || 0
+                      return (
+                        <button
+                          key={service.id}
+                          type="button"
+                          className={`admin-cat-icon-card ${count > 0 ? 'has-techs' : ''}`}
+                          onClick={() => {
+                            setTechCategoryFilter(service.name)
+                            navigateTo('people', 'sub-technicians')
+                          }}
+                          title={`View ${service.name} technicians`}
+                        >
+                          <div className="admin-cat-icon-box">
+                            {service.icon ? (
+                              <img src={service.icon} alt={service.name} />
+                            ) : (
+                              <span className="admin-cat-fallback-letter">
+                                {service.name.charAt(0).toUpperCase()}
+                              </span>
+                            )}
+                          </div>
+                          <span className="admin-cat-icon-name">{service.name}</span>
+                          <span className={`admin-cat-count-pill ${count > 0 ? 'active' : ''}`}>
+                            {count} {count === 1 ? 'Technician' : 'Technicians'}
+                          </span>
+                        </button>
+                      )
+                    })}
                 </div>
               </section>
 
@@ -1831,6 +2321,8 @@ function AdminDashboard({ user, onLogout }) {
                   </tbody>
                 </table>
               </div>
+
+
             </section>
           )}
 
@@ -1839,12 +2331,52 @@ function AdminDashboard({ user, onLogout }) {
             <section id="sub-logs" className="admin-card admin-anchor-section">
               <div className="admin-card-head">
                 <div>
-                  <h2>Admin Activity Logs ({logs.length})</h2>
-                  <p>Persisted audit trail stored in PostgreSQL</p>
+                  <h2>
+                    Admin Activity Logs ({visibleLogs.length}
+                    {!isLogsFiltered && filteredLogs.length > 10 ? ` of ${filteredLogs.length}` : ''})
+                  </h2>
+                  <p>
+                    {!isLogsFiltered && filteredLogs.length > 10
+                      ? 'Showing latest 10 logs — select a date or search to view older records'
+                      : 'Persisted audit trail stored in PostgreSQL'}
+                  </p>
                 </div>
                 <button type="button" className="admin-btn-ghost" onClick={loadAllAdminData}>
                   Refresh Logs
                 </button>
+              </div>
+              <div className="admin-inline-filters">
+                <div className="admin-inline-search">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7" />
+                    <line x1="16.5" y1="16.5" x2="21" y2="21" />
+                  </svg>
+                  <input
+                    type="search"
+                    placeholder="Search admin, action, target, details..."
+                    value={logSearch}
+                    onChange={(e) => setLogSearch(e.target.value)}
+                  />
+                </div>
+                <input
+                  type="date"
+                  className="admin-select admin-date-filter"
+                  value={logDate}
+                  onChange={(e) => setLogDate(e.target.value)}
+                  aria-label="Filter activity logs by date"
+                />
+                {(logSearch || logDate) && (
+                  <button
+                    type="button"
+                    className="admin-btn-ghost"
+                    onClick={() => {
+                      setLogSearch('')
+                      setLogDate('')
+                    }}
+                  >
+                    Clear
+                  </button>
+                )}
               </div>
               <div className="admin-table-wrap">
                 <table className="admin-table">
@@ -1858,14 +2390,16 @@ function AdminDashboard({ user, onLogout }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {logs.length === 0 ? (
+                    {visibleLogs.length === 0 ? (
                       <tr>
                         <td colSpan="5" className="admin-empty">
-                          No admin actions recorded yet. Approve an application or update a role to create audit logs.
+                          {logSearch || logDate
+                            ? 'No activity logs match the current search or date filter.'
+                            : 'No admin actions recorded yet. Approve an application or update a role to create audit logs.'}
                         </td>
                       </tr>
                     ) : (
-                      logs.map((entry) => (
+                      visibleLogs.map((entry) => (
                         <tr key={entry.id}>
                           <td>{formatDateTime(entry.createdAt)}</td>
                           <td>{entry.actorEmail}</td>
@@ -1878,6 +2412,8 @@ function AdminDashboard({ user, onLogout }) {
                   </tbody>
                 </table>
               </div>
+
+
             </section>
           )}
 

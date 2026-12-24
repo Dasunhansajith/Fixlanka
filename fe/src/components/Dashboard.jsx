@@ -3,7 +3,7 @@ import logoNavy from '../assets/fixlanka-logo-navy.png'
 import techniciansImg from '../assets/technicians.png'
 import verifiedBadgeImg from '../assets/verified-badge.png'
 import welcomeTechImg from '../assets/welcome-technician.png'
-import { SERVICES } from '../constants/services'
+import { normalizeBackendCategories, SERVICES } from '../constants/services'
 import AccountSection from './AccountSection'
 import BecomeTechnician from './BecomeTechnician'
 import CustomerTechnicianFinder from './CustomerTechnicianFinder'
@@ -348,6 +348,16 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
   const [cameraOpen, setCameraOpen] = useState(false)
   const [selectedChatJobId, setSelectedChatJobId] = useState(null)
   const [chatSummariesByJobId, setChatSummariesByJobId] = useState({})
+  const [serviceCategories, setServiceCategories] = useState(SERVICES)
+  const [myReviewsByJobId, setMyReviewsByJobId] = useState({})
+  const [reviewingJob, setReviewingJob] = useState(null)
+  const [reviewRating, setReviewRating] = useState(5)
+  const [reviewComment, setReviewComment] = useState('')
+  const [reviewError, setReviewError] = useState('')
+  const [reviewSaving, setReviewSaving] = useState(false)
+  const [techRatingSummary, setTechRatingSummary] = useState({ averageRating: 0, reviewCount: 0 })
+  const [myDisputes, setMyDisputes] = useState([])
+  const [broadcastNotifs, setBroadcastNotifs] = useState([])
   const cameraVideoRef = useRef(null)
   const cameraStreamRef = useRef(null)
   const [loginTimeIso] = useState(() => {
@@ -387,8 +397,10 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
         availableJobs,
         acceptedJobs,
         myRequests,
+        myDisputes,
+        broadcastNotifs,
       }),
-    [user, isVerifiedTech, loginTimeIso, myApplication, availableJobs, acceptedJobs, myRequests]
+    [user, isVerifiedTech, loginTimeIso, myApplication, availableJobs, acceptedJobs, myRequests, myDisputes, broadcastNotifs]
   )
 
   const unreadNotifCount = useMemo(() => {
@@ -531,12 +543,11 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
 
   // Always monitor live location for customers using exact shared geolocation strategy
   useEffect(() => {
-    if (isVerifiedTech) return
     return startLiveLocationWatch({
       onLocation: applyCustomerLocation,
       onStatus: setCustGpsStatus,
     })
-  }, [isVerifiedTech, applyCustomerLocation])
+  }, [applyCustomerLocation])
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 10000)
@@ -562,44 +573,94 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
         fetch(`${API_BASE_URL}/api/jobs/available`, {
           headers: { Authorization: `Bearer ${token}` },
         }).then((res) => (res.ok ? res.json() : [])),
+        fetch(`${API_BASE_URL}/api/jobs/my-rating-summary`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }).then((res) => (res.ok ? res.json() : null)),
       ])
-        .then(([appData, historyData, acceptedData, availableData]) => {
+        .then(([appData, historyData, acceptedData, availableData, ratingSummary]) => {
           if (!active) return
           if (appData) setMyApplication(appData)
           if (Array.isArray(historyData)) setWorkItems(historyData)
           if (Array.isArray(acceptedData)) setAcceptedJobs(acceptedData)
           if (Array.isArray(availableData)) setAvailableJobs(availableData)
-        })
-        .catch(() => { })
-    } else {
-      Promise.all([
-        fetch(`${API_BASE_URL}/api/jobs/my-requests`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }).then((res) => (res.ok ? res.json() : [])),
-        fetch(`${API_BASE_URL}/api/technician/directory`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }).then((res) => (res.ok ? res.json() : [])),
-      ])
-        .then(([rows, dirRows]) => {
-          if (!active) return
-          if (Array.isArray(rows)) setMyRequests(rows)
-          if (Array.isArray(dirRows)) {
-            const map = {}
-            dirRows.forEach((t) => {
-              if (t.fullName && t.mobileNumber) {
-                map[t.fullName.trim().toLowerCase()] = t.mobileNumber
-              }
+          if (ratingSummary && typeof ratingSummary.reviewCount === 'number') {
+            setTechRatingSummary({
+              averageRating: Number(ratingSummary.averageRating) || 0,
+              reviewCount: ratingSummary.reviewCount,
             })
-            setTechPhonesByName(map)
           }
         })
         .catch(() => { })
     }
 
+    // Both Customers and Verified Technicians can book services and review completed jobs
+    Promise.all([
+      fetch(`${API_BASE_URL}/api/jobs/my-requests`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((res) => (res.ok ? res.json() : [])),
+      fetch(`${API_BASE_URL}/api/technician/directory`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((res) => (res.ok ? res.json() : [])),
+      fetch(`${API_BASE_URL}/api/jobs/my-reviews`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((res) => (res.ok ? res.json() : [])),
+    ])
+      .then(([rows, dirRows, reviewRows]) => {
+        if (!active) return
+        if (Array.isArray(rows)) setMyRequests(rows)
+        if (Array.isArray(dirRows)) {
+          const map = {}
+          dirRows.forEach((t) => {
+            if (t.fullName && t.mobileNumber) {
+              map[t.fullName.trim().toLowerCase()] = t.mobileNumber
+            }
+          })
+          setTechPhonesByName(map)
+        }
+        if (Array.isArray(reviewRows)) {
+          const revMap = {}
+          reviewRows.forEach((rv) => {
+            revMap[rv.jobId] = rv
+          })
+          setMyReviewsByJobId(revMap)
+        }
+      })
+      .catch(() => { })
+
     return () => {
       active = false
     }
   }, [isVerifiedTech])
+
+  useEffect(() => {
+    const token = getAuthToken()
+    if (!token) return
+    let active = true
+    const loadDisputesAndBroadcasts = () => {
+      fetch(`${API_BASE_URL}/api/disputes/my`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((rows) => {
+          if (active && Array.isArray(rows)) setMyDisputes(rows)
+        })
+        .catch(() => {})
+      fetch(`${API_BASE_URL}/api/notifications/broadcasts`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((rows) => {
+          if (active && Array.isArray(rows)) setBroadcastNotifs(rows)
+        })
+        .catch(() => {})
+    }
+    loadDisputesAndBroadcasts()
+    const timer = setInterval(loadDisputesAndBroadcasts, 6000)
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [])
 
   // Poll incoming customer requests every 4s for verified technicians
   useEffect(() => {
@@ -631,12 +692,13 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
     prevRequestStatusRef.current = map
   }, [myRequests])
 
-  const hasActiveCustomerReq =
-    !isVerifiedTech && myRequests.some((r) => r.status === 'OPEN' || r.status === 'ACCEPTED')
+  const hasActiveCustomerReq = myRequests.some(
+    (r) => r.status === 'OPEN' || r.status === 'ACCEPTED'
+  )
 
-  // Poll customer's open/ongoing requests every 3s for accepted & completed updates
+  // Poll user's own booked requests every 3s for accepted & completed updates (works for technicians too)
   useEffect(() => {
-    if (isVerifiedTech || !hasActiveCustomerReq) return
+    if (!hasActiveCustomerReq) return
     const token = getAuthToken()
     if (!token) return
 
@@ -669,7 +731,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
       active = false
       clearInterval(timer)
     }
-  }, [isVerifiedTech, hasActiveCustomerReq])
+  }, [hasActiveCustomerReq])
 
   const incomingRingJob = isVerifiedTech
     ? availableJobs.find((j) => j.targetTechnicianId === user.id)
@@ -835,7 +897,20 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
   }
 
   useEffect(() => {
+    const loadActiveCategories = () => {
+      fetch(`${API_BASE_URL}/api/categories`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((rows) => {
+          if (Array.isArray(rows)) {
+            setServiceCategories(normalizeBackendCategories(rows))
+          }
+        })
+        .catch(() => {})
+    }
+    loadActiveCategories()
+
     const syncUserRole = () => {
+      loadActiveCategories()
       const token = getAuthToken()
       if (!token || !onUserUpdate) return
       fetch(`${API_BASE_URL}/api/auth/me`, {
@@ -851,10 +926,63 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
     return () => window.removeEventListener('focus', syncUserRole)
   }, [onUserUpdate])
 
+  const openReviewModal = (job) => {
+    setReviewingJob(job)
+    setReviewRating(5)
+    setReviewComment('')
+    setReviewError('')
+  }
+
+  const closeReviewModal = () => {
+    if (reviewSaving) return
+    setReviewingJob(null)
+    setReviewError('')
+  }
+
+  const handleSubmitReview = async () => {
+    if (!reviewingJob || reviewSaving) return
+    const token = getAuthToken()
+    if (!token) return
+    setReviewSaving(true)
+    setReviewError('')
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/jobs/${reviewingJob.id}/review`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          rating: reviewRating,
+          comment: reviewComment.trim(),
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setReviewError(data.message || 'Could not submit review.')
+        return
+      }
+      setMyReviewsByJobId((prev) => ({ ...prev, [data.jobId]: data }))
+      setReviewingJob(null)
+      setReviewComment('')
+    } catch {
+      setReviewError('Network error while submitting review.')
+    } finally {
+      setReviewSaving(false)
+    }
+  }
+
   const { greeting, timeText, dateText } = getSriLankaTimeInfo(now)
   const firstName = user.fullName?.trim().split(/\s+/)[0] || 'there'
 
-  const filteredServices = SERVICES.filter((s) =>
+  const allChatJobs = useMemo(() => {
+    const byId = new Map()
+    acceptedJobs.forEach((j) => byId.set(j.id, j))
+    myRequests.forEach((r) => byId.set(r.id, r))
+    return Array.from(byId.values())
+  }, [acceptedJobs, myRequests])
+
+  const filteredServices = serviceCategories.filter((s) =>
     s.name.toLowerCase().includes(searchQuery.trim().toLowerCase())
   )
 
@@ -986,12 +1114,31 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                     {user.fullName?.charAt(0)?.toUpperCase() || 'U'}
                   </div>
                 )}
-                <span className="dash-user-name">
-                  {user.fullName}
-                  {user.role === 'TECHNICIAN' && <VerifiedBadge size={16} />}
+                <span className="dash-user-meta">
+                  <span className="dash-user-name">
+                    {user.fullName}
+                    {user.role === 'TECHNICIAN' && <VerifiedBadge size={16} />}
+                  </span>
+                  {user.role === 'TECHNICIAN' && (
+                    <span className="dash-user-rating" aria-label="Average customer rating">
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" className="dash-user-star-svg" aria-hidden="true">
+                        <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14 2 9.27l6.91-1.01L12 2z" />
+                      </svg>
+                      <span className="dash-user-stars">
+                        {techRatingSummary.reviewCount > 0
+                          ? techRatingSummary.averageRating.toFixed(1)
+                          : 'New'}
+                      </span>
+                      <span className="dash-user-rating-sep">&bull;</span>
+                      <span className="dash-user-review-count">
+                        {techRatingSummary.reviewCount}{' '}
+                        {techRatingSummary.reviewCount === 1 ? 'review' : 'reviews'}
+                      </span>
+                    </span>
+                  )}
                 </span>
                 <svg
-                  className="dash-chevron"
+                  className={`dash-chevron ${menuOpen ? 'open' : ''}`}
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -1132,7 +1279,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                     myApplication={myApplication}
                     acceptedJobs={acceptedJobs}
                     workItems={workItems}
-                    serviceOptions={SERVICES.map((s) => s.name)}
+                    serviceOptions={serviceCategories.map((s) => s.name)}
                     showAddForm={showAddWorkForm}
                     setShowAddForm={setShowAddWorkForm}
                     onWorkItemsChange={setWorkItems}
@@ -1144,18 +1291,16 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                 <div className="dash-categories-head">
                   <h2>Services</h2>
                   <div className="dash-services-head-right">
-                    {!isVerifiedTech && (
-                      <button type="button" className="cust-gps-pill" onClick={retryCustomerGps}>
-                        <span className={`tech-live-beacon ${custGpsStatus === 'live' ? 'on' : ''}`} />
-                        <span>
-                          {custLiveCoords
-                            ? custLivePlace
-                              ? `Live: ${custLivePlace}`
-                              : 'Live GPS Active'
-                            : 'Detecting Live Location...'}
-                        </span>
-                      </button>
-                    )}
+                    <button type="button" className="cust-gps-pill" onClick={retryCustomerGps}>
+                      <span className={`tech-live-beacon ${custGpsStatus === 'live' ? 'on' : ''}`} />
+                      <span>
+                        {custLiveCoords
+                          ? custLivePlace
+                            ? `Live: ${custLivePlace}`
+                            : 'Live GPS Active'
+                          : 'Detecting Live Location...'}
+                      </span>
+                    </button>
                   </div>
                 </div>
 
@@ -1169,17 +1314,17 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                           type="button"
                           className={`dash-cat-item ${isSelected ? 'selected' : ''}`}
                           onClick={() => {
-                            if (!isVerifiedTech) {
-                              setSelectedService(service.name)
-                              setActiveTab('FIND_TECHNICIAN')
-                              window.scrollTo({ top: 0, behavior: 'smooth' })
-                            } else {
-                              setSelectedService(isSelected ? null : service.name)
-                            }
+                            setSelectedService(service.name)
+                            setActiveTab('FIND_TECHNICIAN')
+                            window.scrollTo({ top: 0, behavior: 'smooth' })
                           }}
                         >
                           <div className="dash-cat-tile">
-                            <img src={service.icon} alt={service.name} />
+                            {service.icon ? (
+                              <img src={service.icon} alt={service.name} />
+                            ) : (
+                              <span className="dash-cat-fallback">{service.name.charAt(0).toUpperCase()}</span>
+                            )}
                           </div>
                           <span className="dash-cat-label">{service.name}</span>
                         </button>
@@ -1405,6 +1550,99 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                       </div>
                     )}
                   </div>
+
+                  {myRequests.length > 0 && (
+                    <div className="dash-panel">
+                      <div className="dash-categories-head">
+                        <h2>My Booked Service Requests ({myRequests.length})</h2>
+                      </div>
+                      <div className="tech-activity-history-list">
+                        {myRequests.map((req) => {
+                          const resolvedTechPhone =
+                            req.technicianPhone ||
+                            (req.technicianName
+                              ? techPhonesByName[req.technicianName.trim().toLowerCase()]
+                              : '') ||
+                            (req.targetTechnicianName
+                              ? techPhonesByName[req.targetTechnicianName.trim().toLowerCase()]
+                              : '') ||
+                            ''
+                          return (
+                            <div key={`own-${req.id}`} className="tech-activity-history-row">
+                              {req.workPhoto && (
+                                <img
+                                  className="tech-activity-thumb"
+                                  src={req.workPhoto}
+                                  alt={`${req.title} completed work`}
+                                />
+                              )}
+                              <div className="tech-activity-body">
+                                <div className="tech-activity-top">
+                                  <strong>{req.title}</strong>
+                                  <span
+                                    className={`dash-card-pill ${req.status === 'COMPLETED'
+                                      ? 'green'
+                                      : req.status === 'ACCEPTED'
+                                        ? 'amber'
+                                        : req.status === 'DECLINED'
+                                          ? 'red'
+                                          : 'navy'
+                                      }`}
+                                  >
+                                    {req.status}
+                                  </span>
+                                </div>
+                                <div className="tech-activity-meta">
+                                  {req.category} &bull; {req.town ? `${req.town}, ` : ''}
+                                  {req.district}
+                                  {req.technicianName ? ` • Technician: ${req.technicianName}` : ''}
+                                  {resolvedTechPhone ? ` • ${resolvedTechPhone}` : ''}
+                                </div>
+                                <JobWorkflowStepper status={req.status} />
+                                {(req.status === 'ACCEPTED' || req.status === 'COMPLETED') && (
+                                  <div className="cust-job-actions-bar">
+                                    <ContactActionButtons
+                                      phone={resolvedTechPhone}
+                                      unreadCount={chatSummariesByJobId[req.id]?.unreadCount || 0}
+                                      onOpenChat={() => openJobChatPage(req.id)}
+                                    />
+                                    {req.status === 'COMPLETED' && !myReviewsByJobId[req.id] && (
+                                      <button
+                                        type="button"
+                                        className="cust-rate-btn"
+                                        onClick={() => openReviewModal(req)}
+                                      >
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                          <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14 2 9.27l6.91-1.01L12 2z" />
+                                        </svg>
+                                        <span>Rate &amp; Review</span>
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+                                {req.status === 'COMPLETED' && myReviewsByJobId[req.id] && (
+                                  <div className="cust-review-summary">
+                                    <div className="cust-review-summary-head">
+                                      <span className="cust-review-stars" aria-label={`${myReviewsByJobId[req.id].rating} out of 5 stars`}>
+                                        {'★'.repeat(myReviewsByJobId[req.id].rating)}
+                                        {'☆'.repeat(5 - myReviewsByJobId[req.id].rating)}
+                                      </span>
+                                      <span className="dash-card-pill green">Reviewed</span>
+                                    </div>
+                                    {myReviewsByJobId[req.id].comment && (
+                                      <p className="cust-review-comment">
+                                        {myReviewsByJobId[req.id].comment}
+                                      </p>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </>
               ) : (
                 <div className="dash-panel">
@@ -1458,11 +1696,41 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                               </div>
                               <JobWorkflowStepper status={req.status} />
                               {(req.status === 'ACCEPTED' || req.status === 'COMPLETED') && (
-                                <ContactActionButtons
-                                  phone={resolvedTechPhone}
-                                  unreadCount={chatSummariesByJobId[req.id]?.unreadCount || 0}
-                                  onOpenChat={() => openJobChatPage(req.id)}
-                                />
+                                <div className="cust-job-actions-bar">
+                                  <ContactActionButtons
+                                    phone={resolvedTechPhone}
+                                    unreadCount={chatSummariesByJobId[req.id]?.unreadCount || 0}
+                                    onOpenChat={() => openJobChatPage(req.id)}
+                                  />
+                                  {req.status === 'COMPLETED' && !myReviewsByJobId[req.id] && (
+                                    <button
+                                      type="button"
+                                      className="cust-rate-btn"
+                                      onClick={() => openReviewModal(req)}
+                                    >
+                                      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                        <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14 2 9.27l6.91-1.01L12 2z" />
+                                      </svg>
+                                      <span>Rate &amp; Review</span>
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                              {req.status === 'COMPLETED' && myReviewsByJobId[req.id] && (
+                                <div className="cust-review-summary">
+                                  <div className="cust-review-summary-head">
+                                    <span className="cust-review-stars" aria-label={`${myReviewsByJobId[req.id].rating} out of 5 stars`}>
+                                      {'★'.repeat(myReviewsByJobId[req.id].rating)}
+                                      {'☆'.repeat(5 - myReviewsByJobId[req.id].rating)}
+                                    </span>
+                                    <span className="dash-card-pill green">Reviewed</span>
+                                  </div>
+                                  {myReviewsByJobId[req.id].comment && (
+                                    <p className="cust-review-comment">
+                                      {myReviewsByJobId[req.id].comment}
+                                    </p>
+                                  )}
+                                </div>
                               )}
                             </div>
                           </div>
@@ -1479,7 +1747,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
             <MessagesPage
               currentUser={user}
               isVerifiedTech={isVerifiedTech}
-              jobs={isVerifiedTech ? acceptedJobs : myRequests}
+              jobs={allChatJobs}
               chatSummariesByJobId={chatSummariesByJobId}
               selectedJobId={selectedChatJobId}
               onSelectJobId={setSelectedChatJobId}
@@ -1523,6 +1791,9 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
               onUserUpdate={onUserUpdate}
               onLogout={onLogout}
               onNavigateTab={setActiveTab}
+              onDisputeCreated={(created) =>
+                setMyDisputes((prev) => [created, ...prev.filter((d) => d.id !== created.id)])
+              }
             />
           )}
 
@@ -1737,6 +2008,93 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                 onClick={handleConfirmCompleteJob}
               >
                 {completingBusy ? 'Saving...' : 'Confirm & Mark Done ✓'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Customer Rate & Review Modal for Completed Jobs */}
+      {reviewingJob && (
+        <div
+          className="cust-profile-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Rate and review technician"
+          onClick={closeReviewModal}
+        >
+          <div className="tech-complete-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="cust-profile-modal-head">
+              <div>
+                <h3>Rate &amp; Review</h3>
+                <p className="tech-complete-sub">
+                  {reviewingJob.title} &bull; {reviewingJob.technicianName || reviewingJob.targetTechnicianName || 'Technician'}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="cust-profile-close"
+                disabled={reviewSaving}
+                onClick={closeReviewModal}
+                aria-label="Close review dialog"
+              >
+                &times;
+              </button>
+            </div>
+
+            <div className="cust-review-modal-body">
+              {reviewError && <div className="tech-form-error">{reviewError}</div>}
+
+              <div>
+                <span className="cust-review-label">Your Rating</span>
+                <div className="cust-star-picker" role="radiogroup" aria-label="Star rating">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      className={`cust-star-btn ${star <= reviewRating ? 'active' : ''}`}
+                      onClick={() => setReviewRating(star)}
+                      aria-label={`${star} star${star === 1 ? '' : 's'}`}
+                    >
+                      ★
+                    </button>
+                  ))}
+                  <span className="cust-rating-score">{reviewRating}/5</span>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="jobReviewFeedback" className="cust-review-label">
+                  Feedback (Optional)
+                </label>
+                <textarea
+                  id="jobReviewFeedback"
+                  className="cust-review-textarea"
+                  rows={3}
+                  maxLength={1000}
+                  value={reviewComment}
+                  onChange={(e) => setReviewComment(e.target.value)}
+                  placeholder="Share how the technician handled the job..."
+                />
+              </div>
+            </div>
+
+            <div className="cust-profile-modal-foot">
+              <button
+                type="button"
+                className="tech-pro-link-btn"
+                disabled={reviewSaving}
+                onClick={closeReviewModal}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="tech-complete-job-btn"
+                disabled={reviewSaving}
+                onClick={handleSubmitReview}
+              >
+                {reviewSaving ? 'Submitting...' : 'Submit Review'}
               </button>
             </div>
           </div>

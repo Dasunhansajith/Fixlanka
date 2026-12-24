@@ -13,6 +13,7 @@ public record PublicTechnicianDto(
     String photo,
     Integer experienceYears,
     Double rating,
+    long reviewCount,
     long completedJobs,
     long ongoingJobs,
     String description,
@@ -36,15 +37,16 @@ public record PublicTechnicianDto(
             TechnicianApplication app,
             long completedJobs,
             long ongoingJobs,
-            List<TechnicianWorkItemDto> completedWorks) {
+            List<TechnicianWorkItemDto> completedWorks,
+            double averageRating,
+            long reviewCount) {
         User u = app.getUser();
         String photo = app.getTechnicianPhoto() != null && !app.getTechnicianPhoto().isBlank()
                 ? app.getTechnicianPhoto()
                 : (u != null && u.getAvatarUrl() != null && !u.getAvatarUrl().isBlank()
                         ? u.getAvatarUrl()
                         : app.getProfilePicture());
-        double rating = Math.min(5.0, 4.7 + Math.min(app.getExperienceYears() != null ? app.getExperienceYears() : 1, 10) * 0.03);
-        rating = Math.round(rating * 10.0) / 10.0;
+        double roundedRating = reviewCount > 0 ? Math.round(averageRating * 10.0) / 10.0 : 0.0;
         return new PublicTechnicianDto(
             app.getId(),
             u != null ? u.getId() : null,
@@ -52,7 +54,8 @@ public record PublicTechnicianDto(
             app.getBusinessName(),
             photo,
             app.getExperienceYears(),
-            rating,
+            roundedRating,
+            reviewCount,
             completedJobs,
             ongoingJobs,
             app.getDescription(),

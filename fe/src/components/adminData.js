@@ -20,7 +20,7 @@ export const ADMIN_NAV_GROUPS = [
     label: '03. Service Management',
     icon: 'services',
     subLinks: [
-      { id: 'sub-categories', label: 'Categories & Subcategories' },
+      { id: 'sub-categories', label: 'Service Categories' },
       { id: 'sub-locations', label: 'Location Management' },
     ],
   },
@@ -30,7 +30,6 @@ export const ADMIN_NAV_GROUPS = [
     icon: 'marketplace',
     subLinks: [
       { id: 'sub-requests', label: 'Service Requests' },
-      { id: 'sub-quotes', label: 'Quotes Management' },
       { id: 'sub-bookings', label: 'Booking Management' },
     ],
   },

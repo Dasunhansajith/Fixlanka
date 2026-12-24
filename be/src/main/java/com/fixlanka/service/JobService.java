@@ -78,6 +78,9 @@ public class JobService {
             targetApp = applicationRepository.findById(req.targetTechnicianId())
                     .orElseThrow(() -> new IllegalArgumentException("Selected technician not found."));
             if (targetApp.getUser() != null) {
+                if (targetApp.getUser().getId().equals(customer.getId())) {
+                    throw new IllegalArgumentException("You cannot request your own service.");
+                }
                 long techOngoing = serviceJobRepository.countByTechnicianAndStatus(
                         targetApp.getUser(), ServiceJobStatus.ACCEPTED);
                 if (techOngoing >= MAX_ONGOING_JOBS) {

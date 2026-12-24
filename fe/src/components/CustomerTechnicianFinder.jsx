@@ -117,6 +117,7 @@ function CustomerTechnicianFinder({
 
   const sortedTechnicians = useMemo(() => {
     return directoryTechs
+      .filter((tech) => !user?.id || tech.userId !== user.id)
       .map((tech) => {
         const hasLive = tech.liveLat != null && tech.liveLng != null
         const coords = hasLive
@@ -131,7 +132,7 @@ function CustomerTechnicianFinder({
         }
       })
       .sort((a, b) => a.distanceKm - b.distanceKm)
-  }, [directoryTechs, customerCoords])
+  }, [directoryTechs, customerCoords, user])
 
   const pickedTech = useMemo(() => {
     if (sortedTechnicians.length === 0) return null
@@ -284,7 +285,7 @@ function CustomerTechnicianFinder({
           <strong style="color:#123b63; display:block;">${tech.fullName} ✓</strong>
           <div style="font-size:12px; color:#334155;">${tech.businessName}</div>
           <div style="font-size:11.5px; color:#f59e0b; font-weight:700; margin-top:2px;">
-            ★ ${tech.rating?.toFixed(1) || '4.8'} • ${tech.distanceKm.toFixed(1)} km away
+            ${tech.reviewCount > 0 ? `★ ${tech.rating.toFixed(1)} (${tech.reviewCount})` : '★ New'} • ${tech.distanceKm.toFixed(1)} km away
           </div>
           <div style="font-size:11px; color:#64748b;">
             ${tech.city ? `${tech.city}, ` : ''}${tech.district}
@@ -653,7 +654,11 @@ function CustomerTechnicianFinder({
                       <span className="cust-tech-biz">{tech.businessName}</span>
 
                       <div className="cust-rating-line">
-                        <span className="cust-stars">★ {tech.rating?.toFixed(1) || '4.8'}</span>
+                        <span className="cust-stars">
+                          {tech.reviewCount > 0
+                            ? `★ ${tech.rating.toFixed(1)} (${tech.reviewCount})`
+                            : '★ New'}
+                        </span>
                         <span>&bull; {tech.experienceYears} yrs exp</span>
                         <span>
                           &bull; {tech.city ? `${tech.city}, ` : ''}
@@ -737,7 +742,11 @@ function CustomerTechnicianFinder({
                   </div>
                   <p className="cust-profile-modal-biz">{profileTech.businessName}</p>
                   <div className="cust-rating-line">
-                    <span className="cust-stars">★ {profileTech.rating?.toFixed(1) || '4.8'}</span>
+                    <span className="cust-stars">
+                      {profileTech.reviewCount > 0
+                        ? `★ ${profileTech.rating.toFixed(1)} (${profileTech.reviewCount} review${profileTech.reviewCount === 1 ? '' : 's'})`
+                        : '★ New'}
+                    </span>
                     <span>&bull; {profileTech.experienceYears} yrs experience</span>
                     <span>
                       &bull; {profileTech.city ? `${profileTech.city}, ` : ''}

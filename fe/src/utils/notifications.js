@@ -28,6 +28,8 @@ export function buildRoleNotifications({
   availableJobs = [],
   acceptedJobs = [],
   myRequests = [],
+  myDisputes = [],
+  broadcastNotifs = [],
 }) {
   const items = []
 
@@ -183,6 +185,60 @@ export function buildRoleNotifications({
       timestamp: loginTimeIso,
     })
   }
+
+  // Complaints & Disputes notifications (for both Customers & Technicians)
+  myDisputes.forEach((dsp) => {
+    items.push({
+      id: `dispute-open-${dsp.id}`,
+      kind: dsp.severity === 'High' ? 'urgent' : 'warning',
+      category: 'SYSTEM',
+      badge: `Complaint • ${dsp.severity}`,
+      title: `Complaint Submitted: ${dsp.code}`,
+      message: `${dsp.customerName} vs ${dsp.technicianName} — ${dsp.issueSummary}`,
+      timestamp: dsp.createdAt || loginTimeIso,
+      actionType: 'GOTO_ACCOUNT',
+      actionLabel: 'View in Account →',
+    })
+
+    if (dsp.status === 'Under Review') {
+      items.push({
+        id: `dispute-review-${dsp.id}`,
+        kind: 'blue',
+        category: 'SYSTEM',
+        badge: 'Under Review',
+        title: `Complaint Under Review: ${dsp.code}`,
+        message: `FixLanka Admin is reviewing your complaint (${dsp.customerName} vs ${dsp.technicianName}).`,
+        timestamp: dsp.updatedAt || dsp.createdAt || loginTimeIso,
+        actionType: 'GOTO_ACCOUNT',
+        actionLabel: 'View in Account →',
+      })
+    } else if (dsp.status === 'Resolved') {
+      items.push({
+        id: `dispute-resolved-${dsp.id}`,
+        kind: 'success',
+        category: 'SYSTEM',
+        badge: 'Solved ✓',
+        title: `Complaint Resolved: ${dsp.code}`,
+        message: `FixLanka Admin has solved your complaint (${dsp.customerName} vs ${dsp.technicianName}).`,
+        timestamp: dsp.resolvedAt || dsp.updatedAt || dsp.createdAt || loginTimeIso,
+        actionType: 'GOTO_ACCOUNT',
+        actionLabel: 'View Details →',
+      })
+    }
+  })
+
+  // Admin Platform Broadcast announcements targeting this user's audience
+  broadcastNotifs.forEach((b) => {
+    items.push({
+      id: `broadcast-${b.id}`,
+      kind: 'blue',
+      category: 'SYSTEM',
+      badge: b.audience === 'All Users' ? 'Announcement' : b.audience,
+      title: b.title,
+      message: b.message,
+      timestamp: b.createdAt || loginTimeIso,
+    })
+  })
 
   return items.sort((a, b) => toEpochMs(b.timestamp) - toEpochMs(a.timestamp))
 }

@@ -10,6 +10,8 @@ import com.fixlanka.entity.ServiceJobStatus;
 import com.fixlanka.entity.TechnicianApplication;
 import com.fixlanka.entity.TechnicianWorkItem;
 import com.fixlanka.entity.User;
+import com.fixlanka.entity.JobReview;
+import com.fixlanka.repository.JobReviewRepository;
 import com.fixlanka.repository.ServiceJobRepository;
 import com.fixlanka.repository.TechnicianApplicationRepository;
 import com.fixlanka.repository.TechnicianWorkItemRepository;
@@ -29,16 +31,19 @@ public class TechnicianService {
     private final TechnicianApplicationRepository applicationRepository;
     private final TechnicianWorkItemRepository workItemRepository;
     private final ServiceJobRepository serviceJobRepository;
+    private final JobReviewRepository jobReviewRepository;
     private final UserRepository userRepository;
 
     public TechnicianService(
             TechnicianApplicationRepository applicationRepository,
             TechnicianWorkItemRepository workItemRepository,
             ServiceJobRepository serviceJobRepository,
+            JobReviewRepository jobReviewRepository,
             UserRepository userRepository) {
         this.applicationRepository = applicationRepository;
         this.workItemRepository = workItemRepository;
         this.serviceJobRepository = serviceJobRepository;
+        this.jobReviewRepository = jobReviewRepository;
         this.userRepository = userRepository;
     }
 
@@ -157,7 +162,7 @@ public class TechnicianService {
                 .map(app -> {
                     User u = app.getUser();
                     if (u == null) {
-                        return PublicTechnicianDto.from(app, 0L, 0L, List.of());
+                        return PublicTechnicianDto.from(app, 0L, 0L, List.of(), 0.0, 0L);
                     }
                     long completedCount = serviceJobRepository.countByTechnicianAndStatus(u, ServiceJobStatus.COMPLETED);
                     long ongoingCount = serviceJobRepository.countByTechnicianAndStatus(u, ServiceJobStatus.ACCEPTED);
@@ -180,7 +185,12 @@ public class TechnicianService {
                                     job.getDescription(),
                                     job.getCompletedAt() != null ? job.getCompletedAt() : job.getCreatedAt()
                             )));
-                    return PublicTechnicianDto.from(app, completedCount + portfolioCount, ongoingCount, works);
+                    List<JobReview> publishedReviews = jobReviewRepository.findByTechnicianIdAndStatus(u.getId(), "Published");
+                    long reviewCount = publishedReviews.size();
+                    double avgRating = reviewCount > 0
+                            ? publishedReviews.stream().mapToInt(JobReview::getRating).average().orElse(0.0)
+                            : 0.0;
+                    return PublicTechnicianDto.from(app, completedCount + portfolioCount, ongoingCount, works, avgRating, reviewCount);
                 })
                 .toList();
     }

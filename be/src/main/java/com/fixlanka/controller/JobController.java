@@ -2,10 +2,13 @@ package com.fixlanka.controller;
 
 import com.fixlanka.dto.CompleteJobRequest;
 import com.fixlanka.dto.CreateJobRequest;
+import com.fixlanka.dto.CreateReviewRequest;
 import com.fixlanka.dto.JobChatSummaryDto;
 import com.fixlanka.dto.JobMessageDto;
+import com.fixlanka.dto.JobReviewDto;
 import com.fixlanka.dto.SendMessageRequest;
 import com.fixlanka.dto.ServiceJobDto;
+import com.fixlanka.service.JobReviewService;
 import com.fixlanka.service.JobService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -20,9 +23,11 @@ import java.util.List;
 public class JobController {
 
     private final JobService jobService;
+    private final JobReviewService reviewService;
 
-    public JobController(JobService jobService) {
+    public JobController(JobService jobService, JobReviewService reviewService) {
         this.jobService = jobService;
+        this.reviewService = reviewService;
     }
 
     @PostMapping
@@ -89,5 +94,24 @@ public class JobController {
             @Valid @RequestBody SendMessageRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(jobService.sendJobMessage(id, authentication.getName(), request));
+    }
+
+    @GetMapping("/my-reviews")
+    public ResponseEntity<List<JobReviewDto>> myReviews(Authentication authentication) {
+        return ResponseEntity.ok(reviewService.listMyReviews(authentication.getName()));
+    }
+
+    @GetMapping("/my-rating-summary")
+    public ResponseEntity<java.util.Map<String, Object>> myRatingSummary(Authentication authentication) {
+        return ResponseEntity.ok(reviewService.getTechnicianRatingSummary(authentication.getName()));
+    }
+
+    @PostMapping("/{id}/review")
+    public ResponseEntity<JobReviewDto> submitReview(
+            @PathVariable Long id,
+            Authentication authentication,
+            @Valid @RequestBody CreateReviewRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(reviewService.submitReview(authentication.getName(), id, request));
     }
 }

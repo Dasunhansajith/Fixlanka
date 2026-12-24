@@ -74,6 +74,8 @@ function NotificationsPanel({
       onNavigateTab('ACTIVITY')
     } else if (item.actionType === 'GOTO_HOME') {
       onNavigateTab('HOME')
+    } else if (item.actionType === 'GOTO_ACCOUNT') {
+      onNavigateTab('ACCOUNT')
     } else if (item.actionType === 'FIND_AGAIN' && item.req?.category) {
       onSelectCategoryAndFind(item.req.category)
     }

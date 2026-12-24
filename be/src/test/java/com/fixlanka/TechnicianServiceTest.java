@@ -103,7 +103,13 @@ class TechnicianServiceTest {
                         && p.completedWorks() != null
                         && !p.completedWorks().isEmpty()));
 
-        var customerReq = jobService.createJob("sunil@fixlanka.lk", new CreateJobRequest(
+        // Separate customer requests Sunil's plumbing service (self-booking is blocked)
+        authService.register(new RegisterRequest("Test Customer", "778889900", "requester@fixlanka.lk", "secret123", "secret123", true));
+        assertThrows(IllegalArgumentException.class, () -> jobService.createJob("sunil@fixlanka.lk", new CreateJobRequest(
+                "Self Request", "Plumbing", "Kurunegala", "Wariyapola", null, null, saved.id(), 7.6246, 80.2464
+        )));
+
+        var customerReq = jobService.createJob("requester@fixlanka.lk", new CreateJobRequest(
                 "Tap Replacement",
                 "Plumbing",
                 "Kurunegala",
@@ -118,14 +124,14 @@ class TechnicianServiceTest {
         var accepted = jobService.acceptJob(customerReq.id(), "sunil@fixlanka.lk");
         assertEquals(ServiceJobStatus.ACCEPTED, accepted.status());
         assertEquals("+94771112233", accepted.technicianPhone());
-        assertEquals("+94771112233", accepted.customerPhone());
+        assertEquals("+94778889900", accepted.customerPhone());
 
         var completed = jobService.completeJob(accepted.id(), "sunil@fixlanka.lk", new CompleteJobRequest("data:image/jpeg;base64,DONE"));
         assertEquals(ServiceJobStatus.COMPLETED, completed.status());
         assertEquals(1, jobService.getMyAcceptedJobs("sunil@fixlanka.lk").size());
 
         // Targeted request can be declined and disappears from available requests
-        var targetedDeclineReq = jobService.createJob("sunil@fixlanka.lk", new CreateJobRequest(
+        var targetedDeclineReq = jobService.createJob("requester@fixlanka.lk", new CreateJobRequest(
                 "Shower Valve Check",
                 "Plumbing",
                 "Colombo",
@@ -140,7 +146,7 @@ class TechnicianServiceTest {
         assertEquals(ServiceJobStatus.DECLINED, declinedTargeted.status());
 
         // Untargeted open request declined by this tech is hidden from this tech's available list
-        var openReq = jobService.createJob("sunil@fixlanka.lk", new CreateJobRequest(
+        var openReq = jobService.createJob("requester@fixlanka.lk", new CreateJobRequest(
                 "Open Pipe Inspection",
                 "Plumbing",
                 "Colombo",
@@ -156,10 +162,10 @@ class TechnicianServiceTest {
                 .noneMatch(j -> j.id().equals(openReq.id()) || j.id().equals(targetedDeclineReq.id())));
 
         // Technician can accept up to 3 ongoing jobs; 4th is blocked until 1 is completed
-        var j1 = jobService.createJob("sunil@fixlanka.lk", new CreateJobRequest("Ongoing 1", "Plumbing", "Colombo", "Nugegoda", null, null, saved.id(), 6.86, 79.89));
-        var j2 = jobService.createJob("sunil@fixlanka.lk", new CreateJobRequest("Ongoing 2", "Plumbing", "Colombo", "Nugegoda", null, null, saved.id(), 6.86, 79.89));
-        var j3 = jobService.createJob("sunil@fixlanka.lk", new CreateJobRequest("Ongoing 3", "Plumbing", "Colombo", "Nugegoda", null, null, saved.id(), 6.86, 79.89));
-        var j4 = jobService.createJob("sunil@fixlanka.lk", new CreateJobRequest("Pending 4", "Plumbing", "Colombo", "Nugegoda", null, null, null, 6.86, 79.89));
+        var j1 = jobService.createJob("requester@fixlanka.lk", new CreateJobRequest("Ongoing 1", "Plumbing", "Colombo", "Nugegoda", null, null, saved.id(), 6.86, 79.89));
+        var j2 = jobService.createJob("requester@fixlanka.lk", new CreateJobRequest("Ongoing 2", "Plumbing", "Colombo", "Nugegoda", null, null, saved.id(), 6.86, 79.89));
+        var j3 = jobService.createJob("requester@fixlanka.lk", new CreateJobRequest("Ongoing 3", "Plumbing", "Colombo", "Nugegoda", null, null, saved.id(), 6.86, 79.89));
+        var j4 = jobService.createJob("requester@fixlanka.lk", new CreateJobRequest("Pending 4", "Plumbing", "Colombo", "Nugegoda", null, null, null, 6.86, 79.89));
 
         jobService.acceptJob(j1.id(), "sunil@fixlanka.lk");
         jobService.acceptJob(j2.id(), "sunil@fixlanka.lk");
@@ -168,7 +174,7 @@ class TechnicianServiceTest {
         // 4th pick or accept throws because 3 ongoing jobs are active
         assertThrows(IllegalArgumentException.class, () -> jobService.acceptJob(j4.id(), "sunil@fixlanka.lk"));
         assertThrows(IllegalArgumentException.class, () ->
-                jobService.createJob("sunil@fixlanka.lk", new CreateJobRequest("Blocked Pick", "Plumbing", "Colombo", "Nugegoda", null, null, saved.id(), 6.86, 79.89)));
+                jobService.createJob("requester@fixlanka.lk", new CreateJobRequest("Blocked Pick", "Plumbing", "Colombo", "Nugegoda", null, null, saved.id(), 6.86, 79.89)));
 
         // Completing a job requires a completed work photo; completing 1 frees a slot so next job can be accepted
         assertThrows(IllegalArgumentException.class, () ->

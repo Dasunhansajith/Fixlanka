@@ -3,6 +3,11 @@ package com.fixlanka.controller;
 import com.fixlanka.dto.*;
 import com.fixlanka.entity.AdminActivityLog;
 import com.fixlanka.service.AdminService;
+import com.fixlanka.service.BroadcastNotificationService;
+import com.fixlanka.service.DisputeService;
+import com.fixlanka.service.JobReviewService;
+import com.fixlanka.service.ServiceCategoryService;
+import com.fixlanka.service.ServiceLocationService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -16,9 +21,25 @@ import java.util.Map;
 public class AdminController {
 
     private final AdminService adminService;
+    private final ServiceCategoryService categoryService;
+    private final ServiceLocationService locationService;
+    private final JobReviewService reviewService;
+    private final DisputeService disputeService;
+    private final BroadcastNotificationService broadcastService;
 
-    public AdminController(AdminService adminService) {
+    public AdminController(
+            AdminService adminService,
+            ServiceCategoryService categoryService,
+            ServiceLocationService locationService,
+            JobReviewService reviewService,
+            DisputeService disputeService,
+            BroadcastNotificationService broadcastService) {
         this.adminService = adminService;
+        this.categoryService = categoryService;
+        this.locationService = locationService;
+        this.reviewService = reviewService;
+        this.disputeService = disputeService;
+        this.broadcastService = broadcastService;
     }
 
     @GetMapping("/overview")
@@ -89,5 +110,105 @@ public class AdminController {
                         request.details()
                 )
         );
+    }
+
+    @GetMapping("/categories")
+    public ResponseEntity<List<ServiceCategoryDto>> categories() {
+        return ResponseEntity.ok(categoryService.listAllCategories());
+    }
+
+    @PostMapping("/categories")
+    public ResponseEntity<ServiceCategoryDto> createCategory(
+            @Valid @RequestBody CreateServiceCategoryRequest request,
+            Authentication authentication) {
+        return ResponseEntity.ok(categoryService.createCategory(request, authentication.getName()));
+    }
+
+    @PatchMapping("/categories/{id}/visibility")
+    public ResponseEntity<ServiceCategoryDto> updateCategoryVisibility(
+            @PathVariable Long id,
+            @RequestBody Map<String, Boolean> body,
+            Authentication authentication) {
+        boolean active = body != null && Boolean.TRUE.equals(body.get("active"));
+        return ResponseEntity.ok(categoryService.updateVisibility(id, active, authentication.getName()));
+    }
+
+    @DeleteMapping("/categories/{id}")
+    public ResponseEntity<Map<String, String>> deleteCategory(
+            @PathVariable Long id,
+            Authentication authentication) {
+        categoryService.deleteCategory(id, authentication.getName());
+        return ResponseEntity.ok(Map.of("message", "Category deleted successfully."));
+    }
+
+    @GetMapping("/locations")
+    public ResponseEntity<List<ServiceLocationDto>> locations() {
+        return ResponseEntity.ok(locationService.listAll());
+    }
+
+    @PatchMapping("/locations/district/{id}/visibility")
+    public ResponseEntity<ServiceLocationDto> updateDistrictVisibility(
+            @PathVariable Long id,
+            @RequestBody Map<String, Boolean> body,
+            Authentication authentication) {
+        boolean active = body != null && Boolean.TRUE.equals(body.get("active"));
+        return ResponseEntity.ok(locationService.updateDistrictVisibility(id, active, authentication.getName()));
+    }
+
+    @PatchMapping("/locations/province/visibility")
+    public ResponseEntity<List<ServiceLocationDto>> updateProvinceVisibility(
+            @RequestBody Map<String, Object> body,
+            Authentication authentication) {
+        String province = body != null && body.get("province") != null ? body.get("province").toString() : "";
+        boolean active = body != null && Boolean.TRUE.equals(body.get("active"));
+        return ResponseEntity.ok(locationService.updateProvinceVisibility(province, active, authentication.getName()));
+    }
+
+    @GetMapping("/reviews")
+    public ResponseEntity<List<JobReviewDto>> reviews() {
+        return ResponseEntity.ok(reviewService.listAllReviews());
+    }
+
+    @PatchMapping("/reviews/{id}/status")
+    public ResponseEntity<JobReviewDto> updateReviewStatus(
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body,
+            Authentication authentication) {
+        String status = body != null ? body.getOrDefault("status", "Published") : "Published";
+        return ResponseEntity.ok(reviewService.updateReviewStatus(id, status, authentication.getName()));
+    }
+
+    @GetMapping("/disputes")
+    public ResponseEntity<List<DisputeReportDto>> disputes() {
+        return ResponseEntity.ok(disputeService.listAllForAdmin());
+    }
+
+    @PatchMapping("/disputes/{id}/resolution")
+    public ResponseEntity<DisputeReportDto> updateDisputeResolution(
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body,
+            Authentication authentication) {
+        String status = body != null ? body.getOrDefault("status", "Open") : "Open";
+        return ResponseEntity.ok(disputeService.updateResolution(id, status, authentication.getName()));
+    }
+
+    @GetMapping("/broadcasts")
+    public ResponseEntity<List<BroadcastNotificationDto>> broadcasts() {
+        return ResponseEntity.ok(broadcastService.listAllForAdmin());
+    }
+
+    @PostMapping("/broadcasts")
+    public ResponseEntity<BroadcastNotificationDto> sendBroadcast(
+            @Valid @RequestBody CreateBroadcastRequest request,
+            Authentication authentication) {
+        return ResponseEntity.ok(broadcastService.sendBroadcast(authentication.getName(), request));
+    }
+
+    @DeleteMapping("/broadcasts/{id}")
+    public ResponseEntity<Map<String, String>> deleteBroadcast(
+            @PathVariable Long id,
+            Authentication authentication) {
+        broadcastService.deleteBroadcast(id, authentication.getName());
+        return ResponseEntity.ok(Map.of("message", "Broadcast deleted successfully."));
     }
 }

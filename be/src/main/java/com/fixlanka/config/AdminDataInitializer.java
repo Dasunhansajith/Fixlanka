@@ -3,6 +3,8 @@ package com.fixlanka.config;
 import com.fixlanka.entity.*;
 import com.fixlanka.repository.ServiceJobRepository;
 import com.fixlanka.repository.UserRepository;
+import com.fixlanka.service.ServiceCategoryService;
+import com.fixlanka.service.ServiceLocationService;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -20,16 +22,22 @@ public class AdminDataInitializer implements ApplicationRunner {
     private final ServiceJobRepository serviceJobRepository;
     private final PasswordEncoder passwordEncoder;
     private final JdbcTemplate jdbcTemplate;
+    private final ServiceCategoryService serviceCategoryService;
+    private final ServiceLocationService serviceLocationService;
 
     public AdminDataInitializer(
             UserRepository userRepository,
             ServiceJobRepository serviceJobRepository,
             PasswordEncoder passwordEncoder,
-            JdbcTemplate jdbcTemplate) {
+            JdbcTemplate jdbcTemplate,
+            ServiceCategoryService serviceCategoryService,
+            ServiceLocationService serviceLocationService) {
         this.userRepository = userRepository;
         this.serviceJobRepository = serviceJobRepository;
         this.passwordEncoder = passwordEncoder;
         this.jdbcTemplate = jdbcTemplate;
+        this.serviceCategoryService = serviceCategoryService;
+        this.serviceLocationService = serviceLocationService;
     }
 
     @Override
@@ -49,6 +57,8 @@ public class AdminDataInitializer implements ApplicationRunner {
 
         // Remove any previously seeded demo jobs (real customer requests always reference a customer)
         serviceJobRepository.deleteByCustomerIsNull();
+        serviceCategoryService.seedDefaultsIfEmpty();
+        serviceLocationService.seedDefaultsIfEmpty();
     }
 
     private void ensureDeclinedStatusAllowed() {

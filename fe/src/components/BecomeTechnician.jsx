@@ -4,21 +4,10 @@ import step01Personal from '../assets/step-01-personal.jpg'
 import step02Professional from '../assets/step-02-professional.jpg'
 import step03Services from '../assets/step-03-services.jpg'
 import step04Verification from '../assets/step-04-verification.jpg'
+import { buildProvinceMapFromLocations, DEFAULT_PROVINCE_DISTRICTS } from '../constants/locations'
 import { getAuthToken } from '../utils/authStorage'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8082'
-
-const PROVINCE_DISTRICTS = {
-  Western: ['Colombo', 'Gampaha', 'Kalutara'],
-  Central: ['Kandy', 'Matale', 'Nuwara Eliya'],
-  Southern: ['Galle', 'Matara', 'Hambantota'],
-  'North Western': ['Kurunegala', 'Puttalam'],
-  Sabaragamuwa: ['Ratnapura', 'Kegalle'],
-  Uva: ['Badulla', 'Monaragala'],
-  'North Central': ['Anuradhapura', 'Polonnaruwa'],
-  Eastern: ['Trincomalee', 'Batticaloa', 'Ampara'],
-  Northern: ['Jaffna', 'Kilinochchi', 'Mannar', 'Mullaitivu', 'Vavuniya'],
-}
 
 const SERVICE_CATEGORIES = [
   'Plumbing',
@@ -116,6 +105,8 @@ function BecomeTechnician({ user, onBack }) {
   const [skills, setSkills] = useState('')
 
   // Step 03 - Services & Location
+  const [availableCategories, setAvailableCategories] = useState(SERVICE_CATEGORIES)
+  const [provinceDistricts, setProvinceDistricts] = useState(DEFAULT_PROVINCE_DISTRICTS)
   const [serviceCategories, setServiceCategories] = useState([])
   const [province, setProvince] = useState(user.province || '')
   const [district, setDistrict] = useState(user.district || '')
@@ -149,7 +140,7 @@ function BecomeTechnician({ user, onBack }) {
       .catch(() => {})
   }, [])
 
-  const availableDistricts = province ? PROVINCE_DISTRICTS[province] || [] : []
+  const availableDistricts = province ? provinceDistricts[province] || [] : []
 
   const handleMobileChange = (e) => {
     let digits = e.target.value.replace(/\D/g, '')
@@ -204,6 +195,27 @@ function BecomeTechnician({ user, onBack }) {
     const compressed = await Promise.all(files.slice(0, 6).map((f) => compressImage(f, 440)))
     setWorkPhotos((prev) => [...prev, ...compressed].slice(0, 6))
   }
+
+  useEffect(() => {
+    let active = true
+    Promise.all([
+      fetch(`${API_BASE_URL}/api/categories`).then((res) => (res.ok ? res.json() : null)),
+      fetch(`${API_BASE_URL}/api/locations`).then((res) => (res.ok ? res.json() : null)),
+    ])
+      .then(([catRows, locRows]) => {
+        if (!active) return
+        if (Array.isArray(catRows) && catRows.length > 0) {
+          setAvailableCategories(catRows.map((c) => c.name))
+        }
+        if (Array.isArray(locRows)) {
+          setProvinceDistricts(buildProvinceMapFromLocations(locRows))
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
 
   const toggleCategory = (cat) => {
     setServiceCategories((prev) =>
@@ -655,7 +667,7 @@ function BecomeTechnician({ user, onBack }) {
                   </span>
                 </div>
                 <div className="tech-cat-grid">
-                  {SERVICE_CATEGORIES.map((cat) => {
+                  {availableCategories.map((cat) => {
                     const active = serviceCategories.includes(cat)
                     return (
                       <button
@@ -685,7 +697,7 @@ function BecomeTechnician({ user, onBack }) {
                     required
                   >
                     <option value="">Select Province</option>
-                    {Object.keys(PROVINCE_DISTRICTS).map((prov) => (
+                    {Object.keys(provinceDistricts).map((prov) => (
                       <option key={prov} value={prov}>
                         {prov}
                       </option>

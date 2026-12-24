@@ -1,20 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { buildProvinceMapFromLocations, DEFAULT_PROVINCE_DISTRICTS } from '../constants/locations'
 import { getAuthToken } from '../utils/authStorage'
+import ComplaintsDisputesModal from './ComplaintsDisputesModal'
 import VerifiedBadge from './VerifiedBadge'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8082'
-
-const PROVINCE_DISTRICTS = {
-  Western: ['Colombo', 'Gampaha', 'Kalutara'],
-  Central: ['Kandy', 'Matale', 'Nuwara Eliya'],
-  Southern: ['Galle', 'Matara', 'Hambantota'],
-  'North Western': ['Kurunegala', 'Puttalam'],
-  Sabaragamuwa: ['Ratnapura', 'Kegalle'],
-  Uva: ['Badulla', 'Monaragala'],
-  'North Central': ['Anuradhapura', 'Polonnaruwa'],
-  Eastern: ['Trincomalee', 'Batticaloa', 'Ampara'],
-  Northern: ['Jaffna', 'Kilinochchi', 'Mannar', 'Mullaitivu', 'Vavuniya'],
-}
 
 function SriLankaFlag() {
   return (
@@ -90,7 +80,7 @@ function SettingsIcon({ name }) {
   }
 }
 
-function AccountSection({ user, onUserUpdate, onLogout, onNavigateTab }) {
+function AccountSection({ user, onUserUpdate, onLogout, onNavigateTab, onDisputeCreated }) {
   const [fullName, setFullName] = useState(user.fullName || '')
   const [mobileDigits, setMobileDigits] = useState(() => stripMobilePrefix(user.mobileNumber))
   const [province, setProvince] = useState(user.province || '')
@@ -107,6 +97,23 @@ function AccountSection({ user, onUserUpdate, onLogout, onNavigateTab }) {
   const [pwStatus, setPwStatus] = useState(null)
   const [pwSaving, setPwSaving] = useState(false)
   const [techApp, setTechApp] = useState(null)
+  const [provinceDistricts, setProvinceDistricts] = useState(DEFAULT_PROVINCE_DISTRICTS)
+  const [disputeModalOpen, setDisputeModalOpen] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    fetch(`${API_BASE_URL}/api/locations`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((rows) => {
+        if (active && Array.isArray(rows)) {
+          setProvinceDistricts(buildProvinceMapFromLocations(rows))
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
 
   useEffect(() => {
     if (user.role !== 'TECHNICIAN') return
@@ -135,7 +142,7 @@ function AccountSection({ user, onUserUpdate, onLogout, onNavigateTab }) {
       : 'Customer'
 
   const fileInputRef = useRef(null)
-  const availableDistricts = province ? PROVINCE_DISTRICTS[province] || [] : []
+  const availableDistricts = province ? provinceDistricts[province] || [] : []
 
   const handlePhotoSelect = (e) => {
     const file = e.target.files?.[0]
@@ -170,7 +177,7 @@ function AccountSection({ user, onUserUpdate, onLogout, onNavigateTab }) {
   const handleProvinceChange = (e) => {
     const nextProvince = e.target.value
     setProvince(nextProvince)
-    const nextDistricts = PROVINCE_DISTRICTS[nextProvince] || []
+    const nextDistricts = provinceDistricts[nextProvince] || []
     if (!nextDistricts.includes(district)) {
       setDistrict('')
     }
@@ -393,7 +400,7 @@ function AccountSection({ user, onUserUpdate, onLogout, onNavigateTab }) {
               <label htmlFor="accProvince">04. Province</label>
               <select id="accProvince" value={province} onChange={handleProvinceChange}>
                 <option value="">Select Province</option>
-                {Object.keys(PROVINCE_DISTRICTS).map((prov) => (
+                {Object.keys(provinceDistricts).map((prov) => (
                   <option key={prov} value={prov}>
                     {prov}
                   </option>
@@ -644,6 +651,28 @@ function AccountSection({ user, onUserUpdate, onLogout, onNavigateTab }) {
               >
                 View FAQs
               </button>
+              <button
+                type="button"
+                className="acc-btn-secondary"
+                onClick={() => setDisputeModalOpen(true)}
+              >
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                  <line x1="12" y1="9" x2="12" y2="13" />
+                  <line x1="12" y1="17" x2="12.01" y2="17" />
+                </svg>
+                <span>Complaints &amp; Disputes</span>
+              </button>
             </div>
           )}
         </div>
@@ -663,6 +692,14 @@ function AccountSection({ user, onUserUpdate, onLogout, onNavigateTab }) {
           </span>
         </button>
       </div>
+
+      {disputeModalOpen && (
+        <ComplaintsDisputesModal
+          user={user}
+          onClose={() => setDisputeModalOpen(false)}
+          onDisputeCreated={onDisputeCreated}
+        />
+      )}
     </section>
   )
 }

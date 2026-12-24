@@ -1,6 +1,7 @@
 package com.fixlanka;
 
 import com.fixlanka.dto.CreateJobRequest;
+import com.fixlanka.dto.CreateServiceCategoryRequest;
 import com.fixlanka.dto.LoginRequest;
 import com.fixlanka.dto.RegisterRequest;
 import com.fixlanka.dto.TechnicianApplicationRequest;
@@ -10,6 +11,8 @@ import com.fixlanka.entity.UserRole;
 import com.fixlanka.service.AdminService;
 import com.fixlanka.service.AuthService;
 import com.fixlanka.service.JobService;
+import com.fixlanka.service.ServiceCategoryService;
+import com.fixlanka.service.ServiceLocationService;
 import com.fixlanka.service.TechnicianService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +38,12 @@ class AdminServiceTest {
 
     @Autowired
     private JobService jobService;
+
+    @Autowired
+    private ServiceCategoryService categoryService;
+
+    @Autowired
+    private ServiceLocationService locationService;
 
     @Test
     void adminSeededAndCanApproveTechnicianApplication() {
@@ -121,5 +130,53 @@ class AdminServiceTest {
         assertEquals("+94779998888", syncedApp.mobileNumber());
         assertEquals("199499998888", syncedApp.nicNumber());
         assertEquals("Ruwan Fernando Updated", syncedApp.fullName());
+    }
+
+    @Test
+    void adminCanAddHideAndDeleteServiceCategories() {
+        var created = categoryService.createCategory(
+                new CreateServiceCategoryRequest(
+                        "Solar Panel Repair",
+                        "data:image/jpeg;base64,SOLARICON",
+                        true
+                ),
+                "adminfixlanka@gmail.com"
+        );
+        assertTrue(created.active());
+        assertTrue(categoryService.listActiveCategories().stream()
+                .anyMatch(c -> c.id().equals(created.id())));
+
+        var hidden = categoryService.updateVisibility(created.id(), false, "adminfixlanka@gmail.com");
+        assertFalse(hidden.active());
+        assertTrue(categoryService.listActiveCategories().stream()
+                .noneMatch(c -> c.id().equals(created.id())));
+        assertTrue(categoryService.listAllCategories().stream()
+                .anyMatch(c -> c.id().equals(created.id()) && !c.active()));
+
+        categoryService.deleteCategory(created.id(), "adminfixlanka@gmail.com");
+        assertTrue(categoryService.listAllCategories().stream()
+                .noneMatch(c -> c.id().equals(created.id())));
+    }
+
+    @Test
+    void adminCanActivateAndDeactivateDistrictsAndProvinces() {
+        var all = locationService.listAll();
+        assertEquals(25, all.size());
+        var colombo = all.stream()
+                .filter(l -> "Colombo".equals(l.district()))
+                .findFirst()
+                .orElseThrow();
+
+        var deactivated = locationService.updateDistrictVisibility(colombo.id(), false, "adminfixlanka@gmail.com");
+        assertFalse(deactivated.active());
+        assertTrue(locationService.listActive().stream().noneMatch(l -> "Colombo".equals(l.district())));
+
+        var reactivated = locationService.updateDistrictVisibility(colombo.id(), true, "adminfixlanka@gmail.com");
+        assertTrue(reactivated.active());
+        assertTrue(locationService.listActive().stream().anyMatch(l -> "Colombo".equals(l.district())));
+
+        var northernUpdated = locationService.updateProvinceVisibility("Northern", false, "adminfixlanka@gmail.com");
+        assertEquals(5, northernUpdated.size());
+        assertTrue(northernUpdated.stream().noneMatch(l -> l.active()));
     }
 }
