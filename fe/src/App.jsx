@@ -161,7 +161,7 @@ function App() {
       const buttonWidth = Math.max(220, Math.min(370, containerWidth))
       window.google.accounts.id.renderButton(googleBtnRef.current, {
         theme: 'outline',
-        size: 'large',
+        size: 'medium',
         width: buttonWidth,
         text: mode === 'signup' ? 'signup_with' : 'signin_with',
         shape: 'rectangular',
@@ -232,13 +232,13 @@ function App() {
     const payload =
       mode === 'signup'
         ? {
-            fullName: fullName.trim(),
-            mobileNumber: `+94${mobileNumber}`,
-            email: email.trim(),
-            password,
-            confirmPassword,
-            acceptTerms,
-          }
+          fullName: fullName.trim(),
+          mobileNumber: `+94${mobileNumber}`,
+          email: email.trim(),
+          password,
+          confirmPassword,
+          acceptTerms,
+        }
         : { email: email.trim(), password }
 
     try {
@@ -271,7 +271,7 @@ function App() {
       fetch(`${API_BASE_URL}/api/auth/offline`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
-      }).catch(() => {})
+      }).catch(() => { })
     }
     clearAuthToken()
     setUser(null)
@@ -326,294 +326,294 @@ function App() {
     <>
       {splashOverlay}
       <div className="page-shell">
-      {/* Curved Navy Blue Backdrop sweeping past bottom-left of the Sign-in card */}
-      <div className="hero-backdrop" aria-hidden="true">
-        <svg
-          className="hero-curve-svg"
-          viewBox="0 0 1440 680"
-          preserveAspectRatio="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <defs>
-            <linearGradient id="fixlankaNavyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#123b63" />
-              <stop offset="60%" stopColor="#174c7e" />
-              <stop offset="100%" stopColor="#0c2a48" />
-            </linearGradient>
-            <radialGradient id="fixlankaAmberGlow" cx="35%" cy="18%" r="45%">
-              <stop offset="0%" stopColor="#f4a62a" stopOpacity="0.18" />
-              <stop offset="100%" stopColor="#f4a62a" stopOpacity="0" />
-            </radialGradient>
-          </defs>
-          <path
-            d="M 0 0 L 1440 0 L 1440 530 C 1220 620, 1010 660, 825 636 C 655 612, 575 408, 325 392 C 175 382, 75 398, 0 392 Z"
-            fill="url(#fixlankaNavyGrad)"
-          />
-          <path
-            d="M 0 0 L 1440 0 L 1440 530 C 1220 620, 1010 660, 825 636 C 655 612, 575 408, 325 392 C 175 382, 75 398, 0 392 Z"
-            fill="url(#fixlankaAmberGlow)"
-          />
-        </svg>
-      </div>
+        {/* Curved Navy Blue Backdrop sweeping past bottom-left of the Sign-in card */}
+        <div className="hero-backdrop" aria-hidden="true">
+          <svg
+            className="hero-curve-svg"
+            viewBox="0 0 1440 680"
+            preserveAspectRatio="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <defs>
+              <linearGradient id="fixlankaNavyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#123b63" />
+                <stop offset="60%" stopColor="#174c7e" />
+                <stop offset="100%" stopColor="#0c2a48" />
+              </linearGradient>
+              <radialGradient id="fixlankaAmberGlow" cx="35%" cy="18%" r="45%">
+                <stop offset="0%" stopColor="#f4a62a" stopOpacity="0.18" />
+                <stop offset="100%" stopColor="#f4a62a" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+            <path
+              d="M 0 0 L 1440 0 L 1440 530 C 1220 620, 1010 660, 825 636 C 655 612, 575 408, 325 392 C 175 382, 75 398, 0 392 Z"
+              fill="url(#fixlankaNavyGrad)"
+            />
+            <path
+              d="M 0 0 L 1440 0 L 1440 530 C 1220 620, 1010 660, 825 636 C 655 612, 575 408, 325 392 C 175 382, 75 398, 0 392 Z"
+              fill="url(#fixlankaAmberGlow)"
+            />
+          </svg>
+        </div>
 
-      <div className="layout-container">
-        <header className="top-nav">
-          <a href="#top" className="brand-link" onClick={(e) => e.preventDefault()}>
-            <div className="brand-logo-wrap">
-              <img src={logoWhite} alt="FixLanka logo" />
+        <div className="layout-container">
+          <header className="top-nav">
+            <a href="#top" className="brand-link" onClick={(e) => e.preventDefault()}>
+              <div className="brand-logo-wrap">
+                <img src={logoWhite} alt="FixLanka logo" />
+              </div>
+              <span className="brand-wordmark">
+                FIX<span>LANKA</span>
+              </span>
+            </a>
+
+            <div className="mobile-top-circle" aria-hidden="true">
+              <img src={techniciansImg} alt="" />
             </div>
-            <span className="brand-wordmark">
-              FIX<span>LANKA</span>
-            </span>
-          </a>
+          </header>
 
-          <div className="mobile-top-circle" aria-hidden="true">
-            <img src={techniciansImg} alt="" />
-          </div>
-        </header>
-
-        <main className="main-grid">
-          {/* Left Column on Desktop / Second on Mobile */}
-          <div className="left-column">
-            <section className="hero-content-row">
-              <div className="hero-copy">
-                <h1 className="hero-headline">
-                  <span className="hero-highlight">SRI LANKA’S 1ST</span>
-                  <span className="hero-headline-main">SMART REPAIR EXPERIENCE</span>
-                </h1>
-                <p className="hero-description">
-                  Verified plumbers, electricians &amp; mechanics across the island in minutes.
-                </p>
-              </div>
-
-              <div className="hero-circle">
-                <img src={techniciansImg} alt="FixLanka technicians" />
-              </div>
-            </section>
-
-            <section className="bottom-section">
-              <TechniciansWorkingAnimation />
-            </section>
-          </div>
-
-          {/* Right Column on Desktop / First on Mobile */}
-          <section className="right-column">
-            <div className={`auth-card ${mode === 'signup' ? 'auth-card--signup' : ''}`}>
-              <div className="card-header">
-                <div>
-                  <p className="card-kicker">
-                    <img className="card-kicker-logo" src={logoNavy} alt="" />
-                    Welcome to <strong>FIXLANKA</strong>
+          <main className="main-grid">
+            {/* Left Column on Desktop / Second on Mobile */}
+            <div className="left-column">
+              <section className="hero-content-row">
+                <div className="hero-copy">
+                  <h1 className="hero-headline">
+                    <span className="hero-highlight">SRI LANKA’S 1ST</span>
+                    <span className="hero-headline-main">SMART REPAIR EXPERIENCE</span>
+                  </h1>
+                  <p className="hero-description">
+                    Verified plumbers, electricians &amp; mechanics across the island in minutes.
                   </p>
-                  <h2 className="card-title">
-                    {mode === 'signup' ? 'Sign up' : 'Sign in'}
-                  </h2>
                 </div>
-              </div>
 
-                  <div className="google-section">
-                    <div className="google-gsi-box">
-                      <div ref={googleBtnRef} />
-                      {!googleReady && (
-                        <button type="button" className="google-fallback-btn" disabled>
-                          <GoogleIcon />
-                          {mode === 'signup' ? 'Sign up with Google' : 'Sign in with Google'}
-                        </button>
-                      )}
-                    </div>
+                <div className="hero-circle">
+                  <img src={techniciansImg} alt="FixLanka technicians" />
+                </div>
+              </section>
+
+              <section className="bottom-section">
+                <TechniciansWorkingAnimation />
+              </section>
+            </div>
+
+            {/* Right Column on Desktop / First on Mobile */}
+            <section className="right-column">
+              <div className={`auth-card ${mode === 'signup' ? 'auth-card--signup' : ''}`}>
+                <div className="card-header">
+                  <div>
+                    <p className="card-kicker">
+                      <img className="card-kicker-logo" src={logoNavy} alt="" />
+                      Welcome to <strong>FIXLANKA</strong>
+                    </p>
+                    <h2 className="card-title">
+                      {mode === 'signup' ? 'Sign up' : 'Sign in'}
+                    </h2>
+                  </div>
+                </div>
+
+                <div className="google-section">
+                  <div className="google-gsi-box">
+                    <div ref={googleBtnRef} />
+                    {!googleReady && (
+                      <button type="button" className="google-fallback-btn" disabled>
+                        <GoogleIcon />
+                        {mode === 'signup' ? 'Sign up with Google' : 'Sign in with Google'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="divider">or continue with email</div>
+
+                {notice && (
+                  <div className={`auth-alert ${notice.type}`} role="alert">
+                    {notice.text}
+                  </div>
+                )}
+
+                <form className="auth-form" onSubmit={handleSubmit}>
+                  {mode === 'signup' && (
+                    <>
+                      <div className="field">
+                        <label htmlFor="fullName">Full Name</label>
+                        <input
+                          id="fullName"
+                          type="text"
+                          placeholder="Kamal Perera"
+                          value={fullName}
+                          onChange={(e) => setFullName(e.target.value)}
+                          required
+                        />
+                      </div>
+
+                      <div className="field">
+                        <label htmlFor="mobileNumber">Mobile Number</label>
+                        <div className="phone-input-group">
+                          <span className="phone-prefix">
+                            <SriLankaFlag />
+                            <span>+94</span>
+                          </span>
+                          <input
+                            id="mobileNumber"
+                            type="tel"
+                            inputMode="numeric"
+                            placeholder="77 123 4567"
+                            value={mobileNumber}
+                            onChange={handleMobileChange}
+                            maxLength={9}
+                            required
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  <div className="field">
+                    <label htmlFor="email">
+                      {mode === 'signup' ? 'Email' : 'Enter your email address'}
+                    </label>
+                    <input
+                      id="email"
+                      type="email"
+                      placeholder="you@example.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      required
+                    />
                   </div>
 
-                  <div className="divider">or continue with email</div>
+                  {mode === 'signup' ? (
+                    <>
+                      <div className="field-row">
+                        <div className="field">
+                          <label htmlFor="password">Password</label>
+                          <div className="password-wrap">
+                            <input
+                              id="password"
+                              type={showPassword ? 'text' : 'password'}
+                              placeholder="Min 6 chars"
+                              value={password}
+                              onChange={(e) => setPassword(e.target.value)}
+                              minLength={6}
+                              required
+                            />
+                            <button
+                              type="button"
+                              className="toggle-password"
+                              onClick={() => setShowPassword((prev) => !prev)}
+                            >
+                              {showPassword ? 'Hide' : 'Show'}
+                            </button>
+                          </div>
+                        </div>
 
-                  {notice && (
-                    <div className={`auth-alert ${notice.type}`} role="alert">
-                      {notice.text}
+                        <div className="field">
+                          <label htmlFor="confirmPassword">Confirm Password</label>
+                          <div className="password-wrap">
+                            <input
+                              id="confirmPassword"
+                              type={showConfirmPassword ? 'text' : 'password'}
+                              placeholder="Re-enter"
+                              value={confirmPassword}
+                              onChange={(e) => setConfirmPassword(e.target.value)}
+                              minLength={6}
+                              required
+                            />
+                            <button
+                              type="button"
+                              className="toggle-password"
+                              onClick={() => setShowConfirmPassword((prev) => !prev)}
+                            >
+                              {showConfirmPassword ? 'Hide' : 'Show'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <label className="terms-check" htmlFor="acceptTerms">
+                        <input
+                          id="acceptTerms"
+                          type="checkbox"
+                          checked={acceptTerms}
+                          onChange={(e) => setAcceptTerms(e.target.checked)}
+                          required
+                        />
+                        <span>
+                          I agree to the{' '}
+                          <button
+                            type="button"
+                            className="terms-link"
+                            onClick={() =>
+                              setNotice({
+                                type: 'info',
+                                text: 'By signing up, you agree to FixLanka Terms of Service and Privacy Policy for account and booking management.',
+                              })
+                            }
+                          >
+                            Terms &amp; Privacy
+                          </button>
+                        </span>
+                      </label>
+                    </>
+                  ) : (
+                    <div className="field">
+                      <label htmlFor="password">Enter your Password</label>
+                      <div className="password-wrap">
+                        <input
+                          id="password"
+                          type={showPassword ? 'text' : 'password'}
+                          placeholder="Password"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          required
+                        />
+                        <button
+                          type="button"
+                          className="toggle-password"
+                          onClick={() => setShowPassword((prev) => !prev)}
+                        >
+                          {showPassword ? 'Hide' : 'Show'}
+                        </button>
+                      </div>
                     </div>
                   )}
 
-                  <form className="auth-form" onSubmit={handleSubmit}>
-                    {mode === 'signup' && (
-                      <>
-                        <div className="field">
-                          <label htmlFor="fullName">Full Name</label>
-                          <input
-                            id="fullName"
-                            type="text"
-                            placeholder="Kamal Perera"
-                            value={fullName}
-                            onChange={(e) => setFullName(e.target.value)}
-                            required
-                          />
-                        </div>
+                  <button type="submit" className="primary-btn" disabled={loading}>
+                    {loading
+                      ? 'Please wait...'
+                      : mode === 'signup'
+                        ? 'Sign up'
+                        : 'Sign in'}
+                  </button>
+                </form>
 
-                        <div className="field">
-                          <label htmlFor="mobileNumber">Mobile Number</label>
-                          <div className="phone-input-group">
-                            <span className="phone-prefix">
-                              <SriLankaFlag />
-                              <span>+94</span>
-                            </span>
-                            <input
-                              id="mobileNumber"
-                              type="tel"
-                              inputMode="numeric"
-                              placeholder="77 123 4567"
-                              value={mobileNumber}
-                              onChange={handleMobileChange}
-                              maxLength={9}
-                              required
-                            />
-                          </div>
-                        </div>
-                      </>
-                    )}
+                <div className="card-footer-switch">
+                  <span>{mode === 'signup' ? 'Have an Account ?' : 'No Account ?'}</span>
+                  <button
+                    type="button"
+                    className="switch-btn"
+                    onClick={() => switchMode(mode === 'signup' ? 'login' : 'signup')}
+                  >
+                    {mode === 'signup' ? 'Sign in' : 'Sign up'}
+                  </button>
+                </div>
+              </div>
+            </section>
+          </main>
+        </div>
 
-                    <div className="field">
-                      <label htmlFor="email">
-                        {mode === 'signup' ? 'Email' : 'Enter your email address'}
-                      </label>
-                      <input
-                        id="email"
-                        type="email"
-                        placeholder="you@example.com"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        required
-                      />
-                    </div>
-
-                    {mode === 'signup' ? (
-                      <>
-                        <div className="field-row">
-                          <div className="field">
-                            <label htmlFor="password">Password</label>
-                            <div className="password-wrap">
-                              <input
-                                id="password"
-                                type={showPassword ? 'text' : 'password'}
-                                placeholder="Min 6 chars"
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                                minLength={6}
-                                required
-                              />
-                              <button
-                                type="button"
-                                className="toggle-password"
-                                onClick={() => setShowPassword((prev) => !prev)}
-                              >
-                                {showPassword ? 'Hide' : 'Show'}
-                              </button>
-                            </div>
-                          </div>
-
-                          <div className="field">
-                            <label htmlFor="confirmPassword">Confirm Password</label>
-                            <div className="password-wrap">
-                              <input
-                                id="confirmPassword"
-                                type={showConfirmPassword ? 'text' : 'password'}
-                                placeholder="Re-enter"
-                                value={confirmPassword}
-                                onChange={(e) => setConfirmPassword(e.target.value)}
-                                minLength={6}
-                                required
-                              />
-                              <button
-                                type="button"
-                                className="toggle-password"
-                                onClick={() => setShowConfirmPassword((prev) => !prev)}
-                              >
-                                {showConfirmPassword ? 'Hide' : 'Show'}
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-
-                        <label className="terms-check" htmlFor="acceptTerms">
-                          <input
-                            id="acceptTerms"
-                            type="checkbox"
-                            checked={acceptTerms}
-                            onChange={(e) => setAcceptTerms(e.target.checked)}
-                            required
-                          />
-                          <span>
-                            I agree to the{' '}
-                            <button
-                              type="button"
-                              className="terms-link"
-                              onClick={() =>
-                                setNotice({
-                                  type: 'info',
-                                  text: 'By signing up, you agree to FixLanka Terms of Service and Privacy Policy for account and booking management.',
-                                })
-                              }
-                            >
-                              Terms &amp; Privacy
-                            </button>
-                          </span>
-                        </label>
-                      </>
-                    ) : (
-                      <div className="field">
-                        <label htmlFor="password">Enter your Password</label>
-                        <div className="password-wrap">
-                          <input
-                            id="password"
-                            type={showPassword ? 'text' : 'password'}
-                            placeholder="Password"
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            required
-                          />
-                          <button
-                            type="button"
-                            className="toggle-password"
-                            onClick={() => setShowPassword((prev) => !prev)}
-                          >
-                            {showPassword ? 'Hide' : 'Show'}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    <button type="submit" className="primary-btn" disabled={loading}>
-                      {loading
-                        ? 'Please wait...'
-                        : mode === 'signup'
-                          ? 'Sign up'
-                          : 'Sign in'}
-                    </button>
-                  </form>
-
-                  <div className="card-footer-switch">
-                    <span>{mode === 'signup' ? 'Have an Account ?' : 'No Account ?'}</span>
-                    <button
-                      type="button"
-                      className="switch-btn"
-                      onClick={() => switchMode(mode === 'signup' ? 'login' : 'signup')}
-                    >
-                      {mode === 'signup' ? 'Sign in' : 'Sign up'}
-                    </button>
-                  </div>
-            </div>
-          </section>
-        </main>
+        <div className="bottom-chevron-strip" aria-hidden="true">
+          <svg className="bottom-chevron-svg" width="100%" height="18" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <pattern id="blueChevronTile" width="32" height="18" patternUnits="userSpaceOnUse">
+                <rect width="32" height="18" fill="#123b63" />
+                <polygon points="0,0 15,0 24,9 15,18 0,18 9,9" fill="#ffff" />
+              </pattern>
+            </defs>
+            <rect width="100%" height="18" fill="url(#blueChevronTile)" />
+          </svg>
+        </div>
       </div>
-
-      <div className="bottom-chevron-strip" aria-hidden="true">
-        <svg className="bottom-chevron-svg" width="100%" height="18" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <pattern id="blueChevronTile" width="32" height="18" patternUnits="userSpaceOnUse">
-              <rect width="32" height="18" fill="#123b63" />
-              <polygon points="0,0 15,0 24,9 15,18 0,18 9,9" fill="#ffff" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="18" fill="url(#blueChevronTile)" />
-        </svg>
-      </div>
-    </div>
     </>
   )
 }
