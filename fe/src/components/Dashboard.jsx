@@ -325,6 +325,8 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
   const [searchQuery, setSearchQuery] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
   const [selectedService, setSelectedService] = useState(null)
+  const [activeServicePage, setActiveServicePage] = useState(0)
+  const servicesCarouselRef = useRef(null)
   const [now, setNow] = useState(() => new Date())
   const [myApplication, setMyApplication] = useState(null)
   const [workItems, setWorkItems] = useState([])
@@ -351,6 +353,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
   const [serviceCategories, setServiceCategories] = useState(SERVICES)
   const [myReviewsByJobId, setMyReviewsByJobId] = useState({})
   const [reviewingJob, setReviewingJob] = useState(null)
+  const [selectedActivityJob, setSelectedActivityJob] = useState(null)
   const [reviewRating, setReviewRating] = useState(5)
   const [reviewComment, setReviewComment] = useState('')
   const [reviewError, setReviewError] = useState('')
@@ -982,9 +985,83 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
     return Array.from(byId.values())
   }, [acceptedJobs, myRequests])
 
+  const resolveTechnicianPhone = (req) =>
+    req.technicianPhone ||
+    (req.technicianName
+      ? techPhonesByName[req.technicianName.trim().toLowerCase()]
+      : '') ||
+    (req.targetTechnicianName
+      ? techPhonesByName[req.targetTechnicianName.trim().toLowerCase()]
+      : '') ||
+    ''
+
+  const openActivityPopup = (job, kind) => {
+    setSelectedActivityJob({ jobId: job.id, kind })
+  }
+
+  const activePopupData = useMemo(() => {
+    if (!selectedActivityJob) return null
+    const { jobId, kind } = selectedActivityJob
+    if (kind === 'BOOKED') {
+      const req = myRequests.find((r) => r.id === jobId)
+      if (!req) return null
+      const phone =
+        req.technicianPhone ||
+        (req.technicianName
+          ? techPhonesByName[req.technicianName.trim().toLowerCase()]
+          : '') ||
+        (req.targetTechnicianName
+          ? techPhonesByName[req.targetTechnicianName.trim().toLowerCase()]
+          : '') ||
+        ''
+      return {
+        kind,
+        job: req,
+        phone,
+        personLabel: 'Technician',
+        personName: req.technicianName || req.targetTechnicianName || '',
+      }
+    }
+    const job = acceptedJobs.find((j) => j.id === jobId)
+    if (!job) return null
+    return {
+      kind,
+      job,
+      phone: job.customerPhone || '',
+      personLabel: 'Customer',
+      personName: job.customerName || '',
+    }
+  }, [selectedActivityJob, myRequests, acceptedJobs, techPhonesByName])
+
   const filteredServices = serviceCategories.filter((s) =>
     s.name.toLowerCase().includes(searchQuery.trim().toLowerCase())
   )
+
+  const servicePages = useMemo(() => {
+    const pages = []
+    for (let i = 0; i < filteredServices.length; i += 6) {
+      pages.push(filteredServices.slice(i, i + 6))
+    }
+    return pages
+  }, [filteredServices])
+
+  const safeServicePage = Math.min(activeServicePage, Math.max(servicePages.length - 1, 0))
+
+  const handleServicesScroll = (e) => {
+    const el = e.currentTarget
+    if (!el.clientWidth) return
+    const nextPage = Math.round(el.scrollLeft / el.clientWidth)
+    if (nextPage !== activeServicePage) {
+      setActiveServicePage(nextPage)
+    }
+  }
+
+  const scrollToServicePage = (pageIdx) => {
+    const el = servicesCarouselRef.current
+    if (!el) return
+    el.scrollTo({ left: pageIdx * el.clientWidth, behavior: 'smooth' })
+    setActiveServicePage(pageIdx)
+  }
 
   return (
     <div className="dash-shell">
@@ -1006,6 +1083,9 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                 type="button"
                 className={`dash-nav-item ${isActive ? 'active' : ''}`}
                 onClick={() => {
+                  if (item.id === 'MESSAGES') {
+                    setSelectedChatJobId(null)
+                  }
                   setActiveTab(item.id)
                   setMenuOpen(false)
                 }}
@@ -1080,6 +1160,10 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value)
+                setActiveServicePage(0)
+                if (servicesCarouselRef.current) {
+                  servicesCarouselRef.current.scrollLeft = 0
+                }
                 if (activeTab !== 'HOME') setActiveTab('HOME')
               }}
               aria-label="Search services"
@@ -1305,32 +1389,58 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                 </div>
 
                 {filteredServices.length > 0 ? (
-                  <div className="dash-categories-grid">
-                    {filteredServices.map((service) => {
-                      const isSelected = selectedService === service.name
-                      return (
-                        <button
-                          key={service.id}
-                          type="button"
-                          className={`dash-cat-item ${isSelected ? 'selected' : ''}`}
-                          onClick={() => {
-                            setSelectedService(service.name)
-                            setActiveTab('FIND_TECHNICIAN')
-                            window.scrollTo({ top: 0, behavior: 'smooth' })
-                          }}
-                        >
-                          <div className="dash-cat-tile">
-                            {service.icon ? (
-                              <img src={service.icon} alt={service.name} />
-                            ) : (
-                              <span className="dash-cat-fallback">{service.name.charAt(0).toUpperCase()}</span>
-                            )}
-                          </div>
-                          <span className="dash-cat-label">{service.name}</span>
-                        </button>
-                      )
-                    })}
-                  </div>
+                  <>
+                    <div
+                      ref={servicesCarouselRef}
+                      className="dash-categories-grid"
+                      onScroll={handleServicesScroll}
+                    >
+                      {servicePages.map((page, pageIdx) => (
+                        <div key={`svc-page-${pageIdx}`} className="dash-categories-page">
+                          {page.map((service) => {
+                            const isSelected = selectedService === service.name
+                            return (
+                              <button
+                                key={service.id}
+                                type="button"
+                                className={`dash-cat-item ${isSelected ? 'selected' : ''}`}
+                                onClick={() => {
+                                  setSelectedService(service.name)
+                                  setActiveTab('FIND_TECHNICIAN')
+                                  window.scrollTo({ top: 0, behavior: 'smooth' })
+                                }}
+                              >
+                                <div className="dash-cat-tile">
+                                  {service.icon ? (
+                                    <img src={service.icon} alt={service.name} />
+                                  ) : (
+                                    <span className="dash-cat-fallback">{service.name.charAt(0).toUpperCase()}</span>
+                                  )}
+                                </div>
+                                <span className="dash-cat-label">{service.name}</span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      ))}
+                    </div>
+
+                    {servicePages.length > 1 && (
+                      <div className="dash-cat-dots" role="tablist" aria-label="Service category pages">
+                        {servicePages.map((_, pageIdx) => (
+                          <button
+                            key={`svc-dot-${pageIdx}`}
+                            type="button"
+                            role="tab"
+                            aria-selected={safeServicePage === pageIdx}
+                            aria-label={`Show services page ${pageIdx + 1}`}
+                            className={`dash-cat-dot ${safeServicePage === pageIdx ? 'active' : ''}`}
+                            onClick={() => scrollToServicePage(pageIdx)}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </>
                 ) : (
                   <div className="dash-empty">
                     No services matched &ldquo;{searchQuery}&rdquo;.
@@ -1443,40 +1553,58 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                       </p>
                     ) : (
                       <div className="tech-activity-history-list">
-                        {ongoingJobs.map((job) => (
-                          <div key={`ong-${job.id}`} className="tech-activity-history-row ongoing">
-                            <div className="tech-activity-body">
-                              <div className="tech-activity-top">
-                                <div className="tech-ongoing-title-wrap">
-                                  <strong>{job.title}</strong>
-                                  <span className="dash-card-pill amber">ONGOING</span>
+                        {ongoingJobs.map((job) => {
+                          const unreadCount = chatSummariesByJobId[job.id]?.unreadCount || 0
+                          return (
+                            <div
+                              key={`ong-${job.id}`}
+                              role="button"
+                              tabIndex={0}
+                              className="tech-activity-history-row ongoing clickable"
+                              onClick={() => openActivityPopup(job, 'TECH_ONGOING')}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault()
+                                  openActivityPopup(job, 'TECH_ONGOING')
+                                }
+                              }}
+                            >
+                              <div className="tech-activity-body">
+                                <div className="tech-activity-top">
+                                  <div className="tech-ongoing-title-wrap">
+                                    <strong>{job.title}</strong>
+                                    <span className="dash-card-pill amber">ONGOING</span>
+                                    {unreadCount > 0 && (
+                                      <span className="activity-unread-pill">
+                                        {unreadCount > 9 ? '9+' : unreadCount} msg
+                                      </span>
+                                    )}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    className="tech-complete-job-btn"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      openCompleteModal(job)
+                                    }}
+                                  >
+                                    ✓ Complete Job
+                                  </button>
                                 </div>
-                                <button
-                                  type="button"
-                                  className="tech-complete-job-btn"
-                                  onClick={() => openCompleteModal(job)}
-                                >
-                                  ✓ Complete Job
-                                </button>
+                                <div className="tech-activity-meta">
+                                  Customer: <strong>{job.customerName}</strong>
+                                  {job.customerPhone ? ` • ${job.customerPhone}` : ''} &bull;{' '}
+                                  {job.town ? `${job.town}, ` : ''}
+                                  {job.district} {job.budgetLkr ? `• ${job.budgetLkr}` : ''}
+                                </div>
+                                {job.description && (
+                                  <p className="tech-activity-notes">{job.description}</p>
+                                )}
+                                <JobWorkflowStepper status={job.status} />
                               </div>
-                              <div className="tech-activity-meta">
-                                Customer: <strong>{job.customerName}</strong>
-                                {job.customerPhone ? ` • ${job.customerPhone}` : ''} &bull;{' '}
-                                {job.town ? `${job.town}, ` : ''}
-                                {job.district} {job.budgetLkr ? `• ${job.budgetLkr}` : ''}
-                              </div>
-                              {job.description && (
-                                <p className="tech-activity-notes">{job.description}</p>
-                              )}
-                              <JobWorkflowStepper status={job.status} />
-                              <ContactActionButtons
-                                phone={job.customerPhone}
-                                unreadCount={chatSummariesByJobId[job.id]?.unreadCount || 0}
-                                onOpenChat={() => openJobChatPage(job.id)}
-                              />
                             </div>
-                          </div>
-                        ))}
+                          )
+                        })}
                       </div>
                     )}
                   </div>
@@ -1493,38 +1621,55 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                       </p>
                     ) : (
                       <div className="tech-activity-history-list">
-                        {completedFixLankaJobs.map((job) => (
-                          <div key={`done-${job.id}`} className="tech-activity-history-row">
-                            {job.workPhoto && (
-                              <img
-                                className="tech-activity-thumb"
-                                src={job.workPhoto}
-                                alt={job.title}
-                              />
-                            )}
-                            <div className="tech-activity-body">
-                              <div className="tech-activity-top">
-                                <strong>{job.title}</strong>
-                                <span className="dash-card-pill green">DONE ✓</span>
-                              </div>
-                              <div className="tech-activity-meta">
-                                Customer: {job.customerName}
-                                {job.customerPhone ? ` (${job.customerPhone})` : ''} &bull;{' '}
-                                {job.town ? `${job.town}, ` : ''}
-                                {job.district} {job.budgetLkr ? `• ${job.budgetLkr}` : ''}
-                              </div>
-                              {job.description && (
-                                <p className="tech-activity-notes">{job.description}</p>
+                        {completedFixLankaJobs.map((job) => {
+                          const unreadCount = chatSummariesByJobId[job.id]?.unreadCount || 0
+                          return (
+                            <div
+                              key={`done-${job.id}`}
+                              role="button"
+                              tabIndex={0}
+                              className="tech-activity-history-row clickable"
+                              onClick={() => openActivityPopup(job, 'TECH_DONE')}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault()
+                                  openActivityPopup(job, 'TECH_DONE')
+                                }
+                              }}
+                            >
+                              {job.workPhoto && (
+                                <img
+                                  className="tech-activity-thumb"
+                                  src={job.workPhoto}
+                                  alt={job.title}
+                                />
                               )}
-                              <JobWorkflowStepper status={job.status} />
-                              <ContactActionButtons
-                                phone={job.customerPhone}
-                                unreadCount={chatSummariesByJobId[job.id]?.unreadCount || 0}
-                                onOpenChat={() => openJobChatPage(job.id)}
-                              />
+                              <div className="tech-activity-body">
+                                <div className="tech-activity-top">
+                                  <strong>{job.title}</strong>
+                                  <div className="activity-pill-group">
+                                    {unreadCount > 0 && (
+                                      <span className="activity-unread-pill">
+                                        {unreadCount > 9 ? '9+' : unreadCount} msg
+                                      </span>
+                                    )}
+                                    <span className="dash-card-pill green">DONE ✓</span>
+                                  </div>
+                                </div>
+                                <div className="tech-activity-meta">
+                                  Customer: {job.customerName}
+                                  {job.customerPhone ? ` (${job.customerPhone})` : ''} &bull;{' '}
+                                  {job.town ? `${job.town}, ` : ''}
+                                  {job.district} {job.budgetLkr ? `• ${job.budgetLkr}` : ''}
+                                </div>
+                                {job.description && (
+                                  <p className="tech-activity-notes">{job.description}</p>
+                                )}
+                                <JobWorkflowStepper status={job.status} />
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          )
+                        })}
                         {workItems.map((item) => (
                           <div key={`wk-${item.id}`} className="tech-activity-history-row">
                             {item.photoData && (
@@ -1558,17 +1703,22 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                       </div>
                       <div className="tech-activity-history-list">
                         {myRequests.map((req) => {
-                          const resolvedTechPhone =
-                            req.technicianPhone ||
-                            (req.technicianName
-                              ? techPhonesByName[req.technicianName.trim().toLowerCase()]
-                              : '') ||
-                            (req.targetTechnicianName
-                              ? techPhonesByName[req.targetTechnicianName.trim().toLowerCase()]
-                              : '') ||
-                            ''
+                          const resolvedTechPhone = resolveTechnicianPhone(req)
+                          const unreadCount = chatSummariesByJobId[req.id]?.unreadCount || 0
                           return (
-                            <div key={`own-${req.id}`} className="tech-activity-history-row">
+                            <div
+                              key={`own-${req.id}`}
+                              role="button"
+                              tabIndex={0}
+                              className="tech-activity-history-row clickable"
+                              onClick={() => openActivityPopup(req, 'BOOKED')}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault()
+                                  openActivityPopup(req, 'BOOKED')
+                                }
+                              }}
+                            >
                               {req.workPhoto && (
                                 <img
                                   className="tech-activity-thumb"
@@ -1579,18 +1729,25 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                               <div className="tech-activity-body">
                                 <div className="tech-activity-top">
                                   <strong>{req.title}</strong>
-                                  <span
-                                    className={`dash-card-pill ${req.status === 'COMPLETED'
-                                      ? 'green'
-                                      : req.status === 'ACCEPTED'
-                                        ? 'amber'
-                                        : req.status === 'DECLINED'
-                                          ? 'red'
-                                          : 'navy'
-                                      }`}
-                                  >
-                                    {req.status}
-                                  </span>
+                                  <div className="activity-pill-group">
+                                    {unreadCount > 0 && (
+                                      <span className="activity-unread-pill">
+                                        {unreadCount > 9 ? '9+' : unreadCount} msg
+                                      </span>
+                                    )}
+                                    <span
+                                      className={`dash-card-pill ${req.status === 'COMPLETED'
+                                        ? 'green'
+                                        : req.status === 'ACCEPTED'
+                                          ? 'amber'
+                                          : req.status === 'DECLINED'
+                                            ? 'red'
+                                            : 'navy'
+                                        }`}
+                                    >
+                                      {req.status}
+                                    </span>
+                                  </div>
                                 </div>
                                 <div className="tech-activity-meta">
                                   {req.category} &bull; {req.town ? `${req.town}, ` : ''}
@@ -1599,27 +1756,6 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                                   {resolvedTechPhone ? ` • ${resolvedTechPhone}` : ''}
                                 </div>
                                 <JobWorkflowStepper status={req.status} />
-                                {(req.status === 'ACCEPTED' || req.status === 'COMPLETED') && (
-                                  <div className="cust-job-actions-bar">
-                                    <ContactActionButtons
-                                      phone={resolvedTechPhone}
-                                      unreadCount={chatSummariesByJobId[req.id]?.unreadCount || 0}
-                                      onOpenChat={() => openJobChatPage(req.id)}
-                                    />
-                                    {req.status === 'COMPLETED' && !myReviewsByJobId[req.id] && (
-                                      <button
-                                        type="button"
-                                        className="cust-rate-btn"
-                                        onClick={() => openReviewModal(req)}
-                                      >
-                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                          <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14 2 9.27l6.91-1.01L12 2z" />
-                                        </svg>
-                                        <span>Rate &amp; Review</span>
-                                      </button>
-                                    )}
-                                  </div>
-                                )}
                                 {req.status === 'COMPLETED' && myReviewsByJobId[req.id] && (
                                   <div className="cust-review-summary">
                                     <div className="cust-review-summary-head">
@@ -1654,17 +1790,22 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                   ) : (
                     <div className="tech-activity-history-list">
                       {myRequests.map((req) => {
-                        const resolvedTechPhone =
-                          req.technicianPhone ||
-                          (req.technicianName
-                            ? techPhonesByName[req.technicianName.trim().toLowerCase()]
-                            : '') ||
-                          (req.targetTechnicianName
-                            ? techPhonesByName[req.targetTechnicianName.trim().toLowerCase()]
-                            : '') ||
-                          ''
+                        const resolvedTechPhone = resolveTechnicianPhone(req)
+                        const unreadCount = chatSummariesByJobId[req.id]?.unreadCount || 0
                         return (
-                          <div key={req.id} className="tech-activity-history-row">
+                          <div
+                            key={req.id}
+                            role="button"
+                            tabIndex={0}
+                            className="tech-activity-history-row clickable"
+                            onClick={() => openActivityPopup(req, 'BOOKED')}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault()
+                                openActivityPopup(req, 'BOOKED')
+                              }
+                            }}
+                          >
                             {req.workPhoto && (
                               <img
                                 className="tech-activity-thumb"
@@ -1675,18 +1816,25 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                             <div className="tech-activity-body">
                               <div className="tech-activity-top">
                                 <strong>{req.title}</strong>
-                                <span
-                                  className={`dash-card-pill ${req.status === 'COMPLETED'
-                                    ? 'green'
-                                    : req.status === 'ACCEPTED'
-                                      ? 'amber'
-                                      : req.status === 'DECLINED'
-                                        ? 'red'
-                                        : 'navy'
-                                    }`}
-                                >
-                                  {req.status}
-                                </span>
+                                <div className="activity-pill-group">
+                                  {unreadCount > 0 && (
+                                    <span className="activity-unread-pill">
+                                      {unreadCount > 9 ? '9+' : unreadCount} msg
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`dash-card-pill ${req.status === 'COMPLETED'
+                                      ? 'green'
+                                      : req.status === 'ACCEPTED'
+                                        ? 'amber'
+                                        : req.status === 'DECLINED'
+                                          ? 'red'
+                                          : 'navy'
+                                      }`}
+                                  >
+                                    {req.status}
+                                  </span>
+                                </div>
                               </div>
                               <div className="tech-activity-meta">
                                 {req.category} &bull; {req.town ? `${req.town}, ` : ''}
@@ -1695,27 +1843,6 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                                 {resolvedTechPhone ? ` • ${resolvedTechPhone}` : ''}
                               </div>
                               <JobWorkflowStepper status={req.status} />
-                              {(req.status === 'ACCEPTED' || req.status === 'COMPLETED') && (
-                                <div className="cust-job-actions-bar">
-                                  <ContactActionButtons
-                                    phone={resolvedTechPhone}
-                                    unreadCount={chatSummariesByJobId[req.id]?.unreadCount || 0}
-                                    onOpenChat={() => openJobChatPage(req.id)}
-                                  />
-                                  {req.status === 'COMPLETED' && !myReviewsByJobId[req.id] && (
-                                    <button
-                                      type="button"
-                                      className="cust-rate-btn"
-                                      onClick={() => openReviewModal(req)}
-                                    >
-                                      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                        <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14 2 9.27l6.91-1.01L12 2z" />
-                                      </svg>
-                                      <span>Rate &amp; Review</span>
-                                    </button>
-                                  )}
-                                </div>
-                              )}
                               {req.status === 'COMPLETED' && myReviewsByJobId[req.id] && (
                                 <div className="cust-review-summary">
                                   <div className="cust-review-summary-head">
@@ -2010,6 +2137,137 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                 {completingBusy ? 'Saving...' : 'Confirm & Mark Done ✓'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Activity Job Contact & Actions Popup Modal */}
+      {activePopupData && (
+        <div
+          className="cust-profile-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Service request details and contact actions"
+          onClick={() => setSelectedActivityJob(null)}
+        >
+          <div className="activity-action-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="cust-profile-modal-head">
+              <div className="activity-modal-title-wrap">
+                <div className="activity-modal-title-row">
+                  <h3>{activePopupData.job.title}</h3>
+                  <span
+                    className={`dash-card-pill ${activePopupData.job.status === 'COMPLETED'
+                      ? 'green'
+                      : activePopupData.job.status === 'ACCEPTED'
+                        ? 'amber'
+                        : activePopupData.job.status === 'DECLINED'
+                          ? 'red'
+                          : 'navy'
+                      }`}
+                  >
+                    {activePopupData.job.status}
+                  </span>
+                </div>
+                <p className="tech-complete-sub">
+                  {activePopupData.job.category} &bull;{' '}
+                  {activePopupData.job.town ? `${activePopupData.job.town}, ` : ''}
+                  {activePopupData.job.district}
+                  {activePopupData.personName
+                    ? ` • ${activePopupData.personLabel}: ${activePopupData.personName}`
+                    : ''}
+                  {activePopupData.phone ? ` • ${activePopupData.phone}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="cust-profile-close"
+                onClick={() => setSelectedActivityJob(null)}
+                aria-label="Close request details"
+              >
+                &times;
+              </button>
+            </div>
+
+            {activePopupData.job.workPhoto && (
+              <img
+                className="activity-modal-photo"
+                src={activePopupData.job.workPhoto}
+                alt={`${activePopupData.job.title} completed work`}
+              />
+            )}
+
+            {activePopupData.job.description && (
+              <p className="activity-modal-notes">{activePopupData.job.description}</p>
+            )}
+
+            <JobWorkflowStepper status={activePopupData.job.status} />
+
+            <div className="activity-modal-actions">
+              <ContactActionButtons
+                phone={activePopupData.phone}
+                unreadCount={chatSummariesByJobId[activePopupData.job.id]?.unreadCount || 0}
+                onOpenChat={() => {
+                  const id = activePopupData.job.id
+                  setSelectedActivityJob(null)
+                  openJobChatPage(id)
+                }}
+              />
+
+              {activePopupData.kind === 'TECH_ONGOING' && (
+                <button
+                  type="button"
+                  className="tech-complete-job-btn"
+                  onClick={() => {
+                    const job = activePopupData.job
+                    setSelectedActivityJob(null)
+                    openCompleteModal(job)
+                  }}
+                >
+                  ✓ Complete Job
+                </button>
+              )}
+
+              {activePopupData.kind === 'BOOKED' &&
+                activePopupData.job.status === 'COMPLETED' &&
+                !myReviewsByJobId[activePopupData.job.id] && (
+                  <button
+                    type="button"
+                    className="cust-rate-btn"
+                    onClick={() => {
+                      const job = activePopupData.job
+                      setSelectedActivityJob(null)
+                      openReviewModal(job)
+                    }}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14 2 9.27l6.91-1.01L12 2z" />
+                    </svg>
+                    <span>Rate &amp; Review</span>
+                  </button>
+                )}
+            </div>
+
+            {activePopupData.kind === 'BOOKED' &&
+              activePopupData.job.status === 'COMPLETED' &&
+              myReviewsByJobId[activePopupData.job.id] && (
+                <div className="cust-review-summary">
+                  <div className="cust-review-summary-head">
+                    <span
+                      className="cust-review-stars"
+                      aria-label={`${myReviewsByJobId[activePopupData.job.id].rating} out of 5 stars`}
+                    >
+                      {'★'.repeat(myReviewsByJobId[activePopupData.job.id].rating)}
+                      {'☆'.repeat(5 - myReviewsByJobId[activePopupData.job.id].rating)}
+                    </span>
+                    <span className="dash-card-pill green">Reviewed</span>
+                  </div>
+                  {myReviewsByJobId[activePopupData.job.id].comment && (
+                    <p className="cust-review-comment">
+                      {myReviewsByJobId[activePopupData.job.id].comment}
+                    </p>
+                  )}
+                </div>
+              )}
           </div>
         </div>
       )}

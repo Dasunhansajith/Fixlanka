@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import techniciansImg from './assets/technicians.png'
 import logoWhite from './assets/fixlanka-logo-white.png'
 import logoNavy from './assets/fixlanka-logo-navy.png'
+import loadingSplashVideo from './assets/loading-splash.mp4'
 import TechniciansWorkingAnimation from './components/TechniciansWorkingAnimation'
 import Dashboard from './components/Dashboard'
 import AdminDashboard from './components/AdminDashboard'
@@ -64,7 +65,17 @@ function App() {
   const [notice, setNotice] = useState(null)
   const [user, setUser] = useState(null)
   const [googleReady, setGoogleReady] = useState(false)
+  const [splashStage, setSplashStage] = useState('visible')
   const googleBtnRef = useRef(null)
+
+  useEffect(() => {
+    const fadeTimer = setTimeout(() => setSplashStage('fading'), 2600)
+    const doneTimer = setTimeout(() => setSplashStage('done'), 3000)
+    return () => {
+      clearTimeout(fadeTimer)
+      clearTimeout(doneTimer)
+    }
+  }, [])
 
   const resetForm = useCallback(() => {
     setFullName('')
@@ -270,15 +281,51 @@ function App() {
     resetForm()
   }
 
+  const splashOverlay = splashStage !== 'done' && (
+    <div
+      className={`splash-screen ${splashStage === 'fading' ? 'fading' : ''}`}
+      role="status"
+      aria-label="Loading FixLanka"
+    >
+      <video
+        className="splash-video"
+        src={loadingSplashVideo}
+        autoPlay
+        muted
+        playsInline
+        loop
+        preload="auto"
+      />
+      <div className="splash-wordmark">
+        FIX<span>LANKA</span>
+      </div>
+      <div className="splash-progress-track" aria-hidden="true">
+        <div className="splash-progress-fill" />
+      </div>
+    </div>
+  )
+
   if (user) {
     if (user.role === 'ADMIN') {
-      return <AdminDashboard user={user} onLogout={handleLogout} />
+      return (
+        <>
+          {splashOverlay}
+          <AdminDashboard user={user} onLogout={handleLogout} />
+        </>
+      )
     }
-    return <Dashboard user={user} onLogout={handleLogout} onUserUpdate={setUser} />
+    return (
+      <>
+        {splashOverlay}
+        <Dashboard user={user} onLogout={handleLogout} onUserUpdate={setUser} />
+      </>
+    )
   }
 
   return (
-    <div className="page-shell">
+    <>
+      {splashOverlay}
+      <div className="page-shell">
       {/* Curved Navy Blue Backdrop sweeping past bottom-left of the Sign-in card */}
       <div className="hero-backdrop" aria-hidden="true">
         <svg
@@ -319,6 +366,10 @@ function App() {
               FIX<span>LANKA</span>
             </span>
           </a>
+
+          <div className="mobile-top-circle" aria-hidden="true">
+            <img src={techniciansImg} alt="" />
+          </div>
         </header>
 
         <main className="main-grid">
@@ -563,6 +614,7 @@ function App() {
         </svg>
       </div>
     </div>
+    </>
   )
 }
 
