@@ -30,60 +30,39 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
-    public SecurityConfig(
-            JwtAuthenticationFilter jwtAuthenticationFilter) {
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
     }
 
-    // SECURITY FILTER CHAIN
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http) throws Exception {
 
         return http
-
-                // Disable CSRF for REST API
                 .csrf(AbstractHttpConfigurer::disable)
-
-                // Enable CORS
                 .cors(Customizer.withDefaults())
 
-                // Stateless JWT Authentication
                 .sessionManagement(session -> session.sessionCreationPolicy(
                         SessionCreationPolicy.STATELESS))
 
-                // Authorization Rules
                 .authorizeHttpRequests(auth -> auth
 
-                        // Public root and error endpoints
                         .requestMatchers(
                                 "/",
-                                "/error")
-                        .permitAll()
-
-                        // Public authentication endpoints
-                        .requestMatchers(
+                                "/error",
                                 "/api/auth/register",
                                 "/api/auth/login",
-                                "/api/auth/google")
-                        .permitAll()
-
-                        // Public service endpoints
-                        .requestMatchers(
+                                "/api/auth/google",
                                 "/api/health",
                                 "/api/categories",
                                 "/api/locations")
                         .permitAll()
 
-                        // Admin endpoints
-                        .requestMatchers(
-                                "/api/admin/**")
+                        .requestMatchers("/api/admin/**")
                         .hasRole("ADMIN")
 
-                        // All remaining endpoints require authentication
                         .anyRequest().authenticated())
 
-                // JWT Filter
                 .addFilterBefore(
                         jwtAuthenticationFilter,
                         UsernamePasswordAuthenticationFilter.class)
@@ -91,14 +70,11 @@ public class SecurityConfig {
                 .build();
     }
 
-    // PASSWORD ENCODER
     @Bean
     public PasswordEncoder passwordEncoder() {
-
         return new BCryptPasswordEncoder();
     }
 
-    // USER DETAILS SERVICE
     @Bean
     public UserDetailsService userDetailsService(
             UserRepository userRepository) {
@@ -107,36 +83,32 @@ public class SecurityConfig {
 
                 .map(user -> org.springframework.security.core.userdetails.User
                         .withUsername(user.getEmail())
-
                         .password(
                                 user.getPassword() != null
                                         ? user.getPassword()
                                         : "")
-
                         .roles(
                                 user.getRole() != null
                                         ? user.getRole().name()
                                         : "USER")
-
                         .build())
 
                 .orElseThrow(() -> new UsernameNotFoundException(
                         "User not found: " + email));
     }
 
-    // CORS CONFIGURATION
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
 
         CorsConfiguration config = new CorsConfiguration();
 
-        // Local development origins
-        // Add your actual Vercel URL after deployment
+        // Allowed Frontend Origins
         config.setAllowedOrigins(List.of(
                 "http://localhost:5173",
-                "http://127.0.0.1:5173"));
+                "http://127.0.0.1:5173",
+                "https://fixlanka-lime.vercel.app"));
 
-        // Allowed HTTP methods
+        // Allowed HTTP Methods
         config.setAllowedMethods(List.of(
                 "GET",
                 "POST",
@@ -145,18 +117,15 @@ public class SecurityConfig {
                 "DELETE",
                 "OPTIONS"));
 
-        // Allowed headers
-        config.setAllowedHeaders(List.of(
-                "Authorization",
-                "Content-Type"));
+        // Allowed Headers
+        config.setAllowedHeaders(List.of("*"));
 
+        // Allow credentials
         config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
 
-        source.registerCorsConfiguration(
-                "/**",
-                config);
+        source.registerCorsConfiguration("/**", config);
 
         return source;
     }
