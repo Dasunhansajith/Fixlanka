@@ -1,0 +1,187 @@
+/* Festive Christmas Snowfall & Flying Santa Overlay (Active Dec 1 – Jan 1) */
+.xmas-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 950;
+  overflow: hidden;
+}
+
+.xmas-snow-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Santa & Reindeer Flyby Stage */
+.xmas-santa-track {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 955;
+  overflow: hidden;
+}
+
+.xmas-santa-runner {
+  position: absolute;
+  left: -340px;
+  top: 66vh;
+  width: 300px;
+  display: flex;
+  align-items: center;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 10px 22px rgba(14, 52, 97, 0.24));
+  animation: xmasSantaFly 7.8s cubic-bezier(0.32, 0.08, 0.45, 0.96) forwards;
+}
+
+.xmas-santa-sprite {
+  width: 100%;
+  height: auto;
+  display: block;
+  user-select: none;
+  animation: xmasSantaBob 1.3s ease-in-out infinite;
+}
+
+/* Sparkling golden magic trail behind Santa's sleigh */
+.xmas-santa-trail {
+  position: absolute;
+  right: 78%;
+  top: 56%;
+  width: 150px;
+  height: 28px;
+  pointer-events: none;
+  background: radial-gradient(
+      ellipse at right center,
+      rgba(253, 224, 71, 0.72) 0%,
+      rgba(244, 166, 42, 0.35) 38%,
+      rgba(255, 255, 255, 0) 75%
+    );
+  transform: rotate(-18deg);
+  filter: blur(2px);
+}
+
+.xmas-sparkle {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: #fde047;
+  box-shadow: 0 0 8px 2px rgba(244, 166, 42, 0.85);
+  animation: xmasSparkleTwinkle 0.9s ease-in-out infinite;
+}
+
+.xmas-sparkle.s1 {
+  right: 84%;
+  top: 52%;
+  animation-delay: 0s;
+}
+
+.xmas-sparkle.s2 {
+  right: 93%;
+  top: 63%;
+  width: 5px;
+  height: 5px;
+  animation-delay: 0.25s;
+}
+
+.xmas-sparkle.s3 {
+  right: 102%;
+  top: 56%;
+  width: 6px;
+  height: 6px;
+  animation-delay: 0.5s;
+}
+
+.xmas-sparkle.s4 {
+  right: 112%;
+  top: 68%;
+  width: 4px;
+  height: 4px;
+  animation-delay: 0.15s;
+}
+
+@keyframes xmasSantaFly {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(-3deg) scale(0.92);
+  }
+  8% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(calc(50vw + 170px), -26vh, 0) rotate(-2deg) scale(1);
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(100vw + 700px), -54vh, 0) rotate(-5deg) scale(0.96);
+  }
+}
+
+@keyframes xmasSantaBob {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-7px) rotate(1.5deg);
+  }
+}
+
+@keyframes xmasSparkleTwinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.65);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+}
+
+@media (max-width: 768px) {
+  .xmas-santa-runner {
+    left: -230px;
+    top: 62vh;
+    width: 195px;
+    animation-name: xmasSantaFlyMobile;
+  }
+
+  .xmas-santa-trail {
+    width: 96px;
+    height: 18px;
+  }
+}
+
+@keyframes xmasSantaFlyMobile {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(-3deg) scale(0.9);
+  }
+  8% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(calc(50vw + 120px), -22vh, 0) rotate(-2deg) scale(0.96);
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(100vw + 480px), -44vh, 0) rotate(-5deg) scale(0.92);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas-overlay,
+  .xmas-santa-track {
+    display: none;
+  }
+}

@@ -6,6 +6,7 @@ import loadingSplashVideo from './assets/loading-splash.mp4'
 import TechniciansWorkingAnimation from './components/TechniciansWorkingAnimation'
 import Dashboard from './components/Dashboard'
 import AdminDashboard from './components/AdminDashboard'
+import ChristmasOverlay from './components/ChristmasOverlay'
 import { clearAuthToken, getAuthToken, setAuthToken } from './utils/authStorage'
 import './App.css'
 
@@ -309,6 +310,7 @@ function App() {
     if (user.role === 'ADMIN') {
       return (
         <>
+          <ChristmasOverlay />
           {splashOverlay}
           <AdminDashboard user={user} onLogout={handleLogout} />
         </>
@@ -316,6 +318,7 @@ function App() {
     }
     return (
       <>
+        <ChristmasOverlay />
         {splashOverlay}
         <Dashboard user={user} onLogout={handleLogout} onUserUpdate={setUser} />
       </>
@@ -324,6 +327,7 @@ function App() {
 
   return (
     <>
+      <ChristmasOverlay />
       {splashOverlay}
       <div className="page-shell">
         {/* Curved Navy Blue Backdrop sweeping past bottom-left of the Sign-in card */}
